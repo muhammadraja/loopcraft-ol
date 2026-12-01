@@ -382,7 +382,8 @@ async function generateInstRoleWithAI() {
         <span class="pill secondary">${escapeHtml(role.default_profile)}</span>
       </div>
       <div class="muted" style="margin-bottom:5px">${escapeHtml(role.governance_hint || '')}</div>
-      <div style="display:flex;flex-wrap:wrap;gap:5px">${(role.focus_areas || []).map(f => `<span class="tag">${escapeHtml(f)}</span>`).join('')}</div>
+      <div style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:6px">${(role.focus_areas || []).map(f => `<span class="tag">${escapeHtml(f)}</span>`).join('')}</div>
+      ${Array.isArray(role.preferred_skills) && role.preferred_skills.length ? `<div style="display:flex;flex-wrap:wrap;gap:5px;align-items:center"><span class="muted" style="font-size:.72rem">Skills:</span>${role.preferred_skills.map(s => `<span class="pill accent">${escapeHtml(s)}</span>`).join('')}</div>` : ''}
     `;
     toast(`Generated role '${role.title}' — review below or continue`);
   } catch (e) {
