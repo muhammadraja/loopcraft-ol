@@ -45,6 +45,7 @@
             </svg>
           </span>
           <span class="nav-label">Board</span>
+          <span id="nav-board-count" class="mc-tab-badge">0</span>
         </button>
         <button class="nav-item" type="button" data-view="onboarding" data-tooltip="Guided Setup" onclick="switchView('onboarding', this)">
           <span class="nav-icon" aria-hidden="true">
@@ -150,32 +151,6 @@
     </div>
 
     <main class="main">
-      <!-- Top View Switcher (Overview default, Board one click away) -->
-      <nav class="mc-topnav glass" aria-label="Mission Control navigation">
-        <div class="mc-topnav-tabs">
-          <button class="mc-tab active" type="button" data-top-view="dashboard" onclick="switchView('dashboard')">
-            <span>Overview</span>
-          </button>
-          <button class="mc-tab" type="button" data-top-view="board" onclick="switchView('board')">
-            <span>Board</span>
-            <span id="top-board-count" class="mc-tab-badge">0</span>
-          </button>
-          <button class="mc-tab" type="button" data-top-view="skills" onclick="switchView('skills')">
-            <span>Skills</span>
-          </button>
-          <button class="mc-tab" type="button" data-top-view="brain" onclick="switchView('brain')">
-            <span>Enclave Brain</span>
-          </button>
-          <button class="mc-tab" type="button" data-top-view="onboarding" onclick="switchView('onboarding')">
-            <span>Setup</span>
-          </button>
-        </div>
-        <div class="mc-topnav-right">
-          <span id="top-sensing-pill" class="pill secondary" style="display:none"></span>
-          <button class="btn primary" type="button" style="padding:6px 12px;font-size:.8rem" onclick="openTicketModal()">+ Quick Ticket</button>
-        </div>
-      </nav>
-
       <!-- 0. MISSION CONTROL DASHBOARD (DEFAULT HOME) -->
       <section id="view-dashboard" class="view active">
         <div class="board-head">
@@ -184,8 +159,9 @@
             <div class="muted" id="mc-sub">Cross-harness telemetry, flow velocity, session sensing &amp; smart intake</div>
           </div>
           <div class="controls">
+            <span id="top-sensing-pill" class="pill secondary" style="display:none"></span>
             <button class="btn" type="button" onclick="refreshState(true)">↻ Refresh Sensing</button>
-            <button class="btn primary" type="button" onclick="switchView('board')">Open Board →</button>
+            <button class="btn primary" type="button" onclick="openTicketModal()">+ Quick Ticket</button>
           </div>
         </div>
 
@@ -635,11 +611,9 @@ function switchView(id, btn) {
   const safeId = document.getElementById('view-' + id) ? id : 'dashboard';
   document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
   document.querySelectorAll('.sidebar-nav .nav-item').forEach(b => b.classList.remove('active'));
-  document.querySelectorAll('.mc-topnav .mc-tab').forEach(b => b.classList.remove('active'));
   document.getElementById('view-' + safeId)?.classList.add('active');
   if (btn && btn.classList.contains('nav-item')) btn.classList.add('active');
   else document.querySelector(`.sidebar-nav [data-view="${safeId}"]`)?.classList.add('active');
-  document.querySelector(`.mc-topnav [data-top-view="${safeId}"]`)?.classList.add('active');
   if (window.location.hash !== '#' + safeId && (safeId !== 'dashboard' || window.location.hash)) {
     try { history.replaceState(null, '', safeId === 'dashboard' ? window.location.pathname : '#' + safeId); } catch {}
   }
@@ -719,8 +693,8 @@ function renderDashboard() {
   document.getElementById('intake-enclave-badge').textContent = `enclave: ${CURRENT_ENCLAVE}`;
 
   const openCount = Math.max(0, (bf.total || 0) - (bf.done || 0));
-  const topBoardBadge = document.getElementById('top-board-count');
-  if (topBoardBadge) topBoardBadge.textContent = String(openCount);
+  const navBoardBadge = document.getElementById('nav-board-count');
+  if (navBoardBadge) navBoardBadge.textContent = String(openCount);
 
   const sensingPill = document.getElementById('top-sensing-pill');
   const pendingCount = dash.sensing?.pending_ticket_suggestions || 0;

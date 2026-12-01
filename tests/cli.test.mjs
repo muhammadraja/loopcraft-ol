@@ -600,14 +600,15 @@ test("Mission Control Dashboard default home, top nav Board access, telemetry, S
     assert.equal(instRes.status, 200);
     await instRes.text();
 
-    // 1. Default landing HTML serves Overview Dashboard active & Board in top nav (and keeps no <header class="topbar)
+    // 1. Default landing HTML serves Overview Dashboard active & sidebar Board nav (no duplicate topnav or topbar)
     const homeHtml = await (await fetch(`${baseUrl}/`)).text();
     assert.match(homeHtml, /id="view-dashboard" class="view active"/);
     assert.doesNotMatch(homeHtml, /id="view-board" class="view active"/);
-    assert.match(homeHtml, /class="mc-topnav/);
+    assert.doesNotMatch(homeHtml, /class="mc-topnav/);
     assert.doesNotMatch(homeHtml, /<header class="topbar/);
-    assert.match(homeHtml, /data-top-view="dashboard"[^>]*>\s*<span>Overview<\/span>/);
-    assert.match(homeHtml, /data-top-view="board"[^>]*>\s*<span>Board<\/span>/);
+    assert.match(homeHtml, /class="nav-item active"[^>]*data-view="dashboard"/);
+    assert.match(homeHtml, /data-view="board"[\s\S]*?<span class="nav-label">Board<\/span>/);
+    assert.ok(homeHtml.includes("$${Number(ts.estimated_spend_usd"), "renderPage must preserve $$ currency literals");
     for (const cardId of ["mc-card-tokens", "mc-card-flow", "mc-card-sessions", "mc-card-stalled", "mc-card-intake"]) {
       assert.ok(homeHtml.includes(cardId), `Dashboard HTML must contain #${cardId}`);
     }
