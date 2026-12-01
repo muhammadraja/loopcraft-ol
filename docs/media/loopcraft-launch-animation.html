@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LoopCraft Orchestration Layer v6.0.0 — Interactive Motion Stage</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&family=JetBrains+Mono:wght@600;700&family=Space+Grotesk:wght@700&display=swap" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; height: 100vh; overflow: hidden;
+    background: radial-gradient(circle at 15% 15%, rgba(190,242,100,.14), transparent 42%),
+                radial-gradient(circle at 85% 85%, rgba(56,189,248,.14), transparent 45%),
+                linear-gradient(135deg, #11151E 0%, #191F2C 50%, #0F131B 100%);
+    color: #F4F7FC; font-family: "DM Sans", system-ui, sans-serif;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+  }
+  .stage {
+    width: min(1140px, 92vw); height: min(640px, 80vh);
+    border-radius: 26px; position: relative; overflow: hidden;
+    background: rgba(24, 30, 43, 0.56);
+    backdrop-filter: blur(28px) saturate(185%);
+    border: 1px solid rgba(255,255,255,0.16);
+    box-shadow: 0 30px 70px rgba(0,0,0,0.65), inset 0 1px 0 rgba(255,255,255,0.25);
+  }
+  .slide {
+    position: absolute; inset: 0; padding: 36px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    opacity: 0; transform: scale(0.92) translateY(18px);
+    transition: opacity .65s cubic-bezier(.22,1,.36,1), transform .75s cubic-bezier(.22,1,.36,1);
+    pointer-events: none;
+  }
+  .slide.active { opacity: 1; transform: scale(1) translateY(0); pointer-events: auto; }
+  .slide img {
+    max-width: 94%; max-height: 76%; border-radius: 16px;
+    border: 1px solid rgba(190,242,100,0.35);
+    box-shadow: 0 20px 50px rgba(0,0,0,0.55);
+    animation: kenBurns 6s ease-in-out infinite alternate;
+  }
+  @keyframes kenBurns { from { transform: scale(1.0); } to { transform: scale(1.035); } }
+  h1 { font-family: "Space Grotesk", sans-serif; font-size: clamp(2.4rem, 5vw, 4rem); margin: 12px 0 8px; letter-spacing: -0.04em; }
+  h1 span { color: #BEF264; }
+  h1 b { color: #38BDF8; font-weight: 700; }
+  .caption {
+    margin-top: 16px; padding: 8px 18px; border-radius: 999px;
+    background: rgba(12, 17, 27, 0.85); border: 1px solid rgba(56,189,248,0.45);
+    font-family: "JetBrains Mono", monospace; font-size: .84rem; color: #E2E8F0;
+  }
+  .bar { position: fixed; bottom: 20px; display: flex; gap: 8px; }
+  .dot { width: 34px; height: 6px; border-radius: 99px; background: rgba(255,255,255,0.18); cursor: pointer; border: 0; }
+  .dot.active { background: #BEF264; }
+</style>
+</head>
+<body>
+  <div class="stage">
+    <div class="slide active">
+      <img src="./logo-wordmark.svg" style="max-height:92px;border:none;box-shadow:none;animation:none" alt="LoopCraft OL"/>
+      <h1>Loop<span>Craft</span><b>.</b></h1>
+      <p style="color:#9AA8BE;font-size:1.15rem">LoopCraft Orchestration Layer (LoopCraft OL) · v6.0.0</p>
+      <div class="caption">&lt;3.1 KB MICRO-KERNEL · 4 AI HARNESSES · 6 SUBAGENTS · 4/4 OSS SCANNERS · L1 GOVERNED</div>
+    </div>
+    <div class="slide"><img src="../screenshots/installer-screen-1-dark.png" alt="Screen 1"/><div class="caption">01 · 6-Screen Setup Installer — Environment &amp; Security Probe</div></div>
+    <div class="slide"><img src="../screenshots/installer-screen-5-skills.png" alt="Screen 5"/><div class="caption">02 · Selective Skill Matrix — Role + Stack-Tailored &amp; Injection Audited</div></div>
+    <div class="slide"><img src="../screenshots/control-plane-dark.png" alt="Dark Kanban"/><div class="caption">03 · Liquid Glass Control Plane + Jira-Familiar Kanban (127.0.0.1:4318)</div></div>
+    <div class="slide"><img src="../screenshots/control-plane-light.png" alt="Light Kanban"/><div class="caption">04 · Glacier Ice-Mist Light Mode + Live SSE Sync</div></div>
+    <div class="slide"><img src="./loopcraft-v6-lifecycle-diagram.png" alt="Architecture"/><div class="caption">05 · End-to-End Ticket-to-Proof Pipeline &amp; Enclave Brain Distillation</div></div>
+  </div>
+  <div class="bar" id="dots"></div>
+<script>
+  const slides = [...document.querySelectorAll('.slide')];
+  const dots = document.getElementById('dots');
+  let idx = 0;
+  slides.forEach((_, i) => {
+    const b = document.createElement('button');
+    b.className = 'dot' + (i === 0 ? ' active' : '');
+    b.onclick = () => show(i);
+    dots.appendChild(b);
+  });
+  function show(n) {
+    slides[idx].classList.remove('active');
+    dots.children[idx].classList.remove('active');
+    idx = (n + slides.length) % slides.length;
+    slides[idx].classList.add('active');
+    dots.children[idx].classList.add('active');
+  }
+  setInterval(() => show(idx + 1), 3400);
+</script>
+</body>
+</html>

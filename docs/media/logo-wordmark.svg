@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 280 64" width="280" height="64" fill="none">
+  <defs>
+    <linearGradient id="wm-bg" x1="6" y1="4" x2="58" y2="60" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1E2534"/>
+      <stop offset="100%" stop-color="#11151E"/>
+    </linearGradient>
+    <linearGradient id="wm-la" x1="12" y1="20" x2="52" y2="44" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#BEF264"/>
+      <stop offset="100%" stop-color="#86EFAC"/>
+    </linearGradient>
+    <linearGradient id="wm-lb" x1="52" y1="20" x2="12" y2="44" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38BDF8"/>
+      <stop offset="100%" stop-color="#60A5FA"/>
+    </linearGradient>
+  </defs>
+  <rect x="3" y="3" width="58" height="58" rx="16" fill="url(#wm-bg)" stroke="rgba(255,255,255,0.22)" stroke-width="1.5"/>
+  <path d="M23 21L13 32L23 43C27.5 43 30.5 37.5 32 32C33.5 26.5 36.5 21 41 21" stroke="url(#wm-la)" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M41 43L51 32L41 21C36.5 21 33.5 26.5 32 32C30.5 37.5 27.5 43 23 43" stroke="url(#wm-lb)" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M32 27.2L34.4 32L32 36.8L29.6 32Z" fill="#BEF264"/>
+  <text x="74" y="42" font-family="'Space Grotesk', -apple-system, BlinkMacSystemFont, sans-serif" font-size="31" font-weight="700" letter-spacing="-1.2" fill="#F4F7FC">Loop<tspan fill="#BEF264">Craft</tspan><tspan fill="#38BDF8">.</tspan></text>
+</svg>

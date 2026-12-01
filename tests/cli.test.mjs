@@ -1,0 +1,454 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { spawn, spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { createControlPlaneServer } from "../runtime/server.mjs";
+import { applyUpdate } from "../runtime/store.mjs";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const CLI = path.resolve(__dirname, "..", "runtime", "cli.mjs");
+
+function runCli(args, env, cwd) {
+  return spawnSync(process.execPath, [CLI, ...args], { env, cwd, encoding: "utf8" });
+}
+
+test("LoopCraft OL v6.0.0 end-to-end: persona onboarding, worktree topology, Jira Kanban + custom columns, Web UI API, subagents & uninstall", async () => {
+  const fakeHome = fs.mkdtempSync(path.join(os.tmpdir(), "lc-v6-home-"));
+  const workspaceDir = fs.mkdtempSync(path.join(os.tmpdir(), "lc-v6-ws-"));
+  const env = { ...process.env, HOME: fakeHome };
+
+  // Create multi-repo workspace: 1 real repo (with manage.py -> Django/Postgres signal) + 1 linked worktree
+  const repoA = path.join(workspaceDir, "platform");
+  fs.mkdirSync(path.join(repoA, ".git"), { recursive: true });
+  fs.writeFileSync(path.join(repoA, "manage.py"), "#!/usr/bin/env python3\n", "utf8");
+
+  const wtB = path.join(workspaceDir, "wt-feature-1");
+  fs.mkdirSync(wtB, { recursive: true });
+  fs.writeFileSync(path.join(wtB, ".git"), "gitdir: ../platform/.git/worktrees/wt-feature-1\n", "utf8");
+
+  // 1. Non-interactive init with persona & enclave binding (defaults to governed L1)
+  const rInit = runCli([
+    "init", "--yes", "--no-ui", "--no-skill-install",
+    "--role", "fullstack",
+    "--mode", "dayjob",
+    "--note", "Django + React multi-repo",
+    "--path", workspaceDir,
+    "--enclave", "spaceframes",
+    "--scope", "fin-ops,api"
+  ], env, workspaceDir);
+  assert.equal(rInit.status, 0, rInit.stderr);
+  assert.ok(!fs.existsSync(path.join(fakeHome, ".claude", "settings.json")));
+
+  // 2. Verify context separates full repos from worktrees & loads persona
+  const rCtx = runCli(["context", "--json"], env, workspaceDir);
+  assert.equal(rCtx.status, 0, rCtx.stderr);
+  const ctx = JSON.parse(rCtx.stdout);
+  assert.equal(ctx.enclave, "spaceframes");
+  assert.match(ctx.profile, /^governed \(L1/);
+  assert.deepEqual(ctx.topology.repos, ["platform"]);
+  assert.deepEqual(ctx.topology.worktrees, ["wt-feature-1"]);
+  assert.match(ctx.persona, /Full-Stack Developer/);
+
+  // 3. Verify --force-defaults NEVER wipes user state in ~/.loopcraft/user/
+  const rForce = runCli(["init", "--yes", "--no-ui", "--no-skill-install", "--force-defaults"], env, workspaceDir);
+  assert.equal(rForce.status, 0, rForce.stderr);
+  const ctxAfterForce = JSON.parse(runCli(["context", "--json"], env, workspaceDir).stdout);
+  assert.equal(ctxAfterForce.enclave, "spaceframes");
+
+  // 4. Verify Jira-familiar 5-column Kanban + custom column + ticket lifecycle
+  const cols = JSON.parse(runCli(["board", "columns", "--json"], env, workspaceDir).stdout);
+  assert.deepEqual(cols.map(c => c.title), ["Backlog", "Ready for Development", "In Progress", "In Review", "Complete"]);
+
+  const rAddCol = runCli(["board", "add-col", "Blocked / VPN", "--stage", "active"], env, workspaceDir);
+  assert.equal(rAddCol.status, 0, rAddCol.stderr);
+
+  const tk = JSON.parse(runCli(["ticket", "create", "Implement usage alerts", "--priority", "P1", "--external-ref", "PROJ-99", "--json"], env, workspaceDir).stdout);
+  assert.equal(tk.id, "SPA-101");
+  assert.equal(tk.column_title, "Backlog");
+
+  const moved = JSON.parse(runCli(["ticket", "move", "SPA-101", "In Progress", "--json"], env, workspaceDir).stdout);
+  assert.equal(moved.stage, "active");
+
+  // 5. Verify Local Web Control Plane HTTP API (isolated against fakeHome)
+  const prevHome = process.env.HOME;
+  process.env.HOME = fakeHome;
+  let browseResult = { ok: true, path: workspaceDir };
+  const otherDir = fs.mkdtempSync(path.join(os.tmpdir(), "lc-v6-other-"));
+  const srv = createControlPlaneServer({
+    defaultCwd: otherDir,
+    browseFolder: async () => browseResult
+  });
+  await new Promise(resolve => srv.listen(0, "127.0.0.1", resolve));
+  const port = srv.address().port;
+  const baseUrl = `http://127.0.0.1:${port}`;
+
+  try {
+    const htmlRes = await fetch(`${baseUrl}/`);
+    assert.equal(htmlRes.status, 200);
+    const htmlText = await htmlRes.text();
+    assert.match(htmlText, /Loop<\/span><span class="craft">Craft/);
+    assert.match(htmlText, /data-theme-btn="system"/);
+    assert.match(htmlText, /Browse Folder…/);
+    assert.match(htmlText, /overflow-wrap:\s*anywhere/);
+    assert.match(htmlText, /id="sidebar"/);
+    assert.match(htmlText, /id="sidebar-toggle"/);
+    assert.match(htmlText, /src="\/logo\.svg"/);
+    assert.match(htmlText, /loopcraft-sidebar/);
+    assert.match(htmlText, /modal-close/);
+    assert.match(htmlText, /THEME_ICONS/);
+    assert.match(htmlText, /backdrop-filter:\s*blur\(28px\)\s*saturate\(185%\)/);
+    assert.match(htmlText, /<div class="brand-sub">ORCHESTRATION LAYER<\/div>/);
+    assert.match(htmlText, /#BEF264/i);
+    assert.match(htmlText, /#38BDF8/i);
+    assert.match(htmlText, /Space Grotesk/);
+    assert.match(htmlText, /DM Sans/);
+    assert.match(htmlText, /https:\/\/github\.com\/muhammadraja/);
+    assert.doesNotMatch(htmlText, /<header class="topbar/);
+
+    // Bug #2: Verify L0 -> L1 (selected) -> L2 -> L3 card order
+    const idxL0 = htmlText.indexOf('data-prof="observer"');
+    const idxL1 = htmlText.indexOf('data-prof="governed"');
+    const idxL2 = htmlText.indexOf('data-prof="patrol"');
+    const idxL3 = htmlText.indexOf('data-prof="autonomous"');
+    assert.ok(idxL0 > 0 && idxL0 < idxL1 && idxL1 < idxL2 && idxL2 < idxL3, "Governance cards must be ordered L0 -> L1 -> L2 -> L3");
+    assert.match(htmlText, /class="choice-card selected" data-prof="governed"/);
+
+    const logoRes = await fetch(`${baseUrl}/logo.svg`);
+    assert.equal(logoRes.status, 200);
+    const logoSvg = await logoRes.text();
+    assert.match(logoSvg, /<svg/);
+    assert.match(logoSvg, /#BEF264/i);
+    assert.match(logoSvg, /#86EFAC/i);
+    assert.match(logoSvg, /#38BDF8/i);
+    assert.match(logoSvg, /#60A5FA/i);
+
+    const wmRes = await fetch(`${baseUrl}/logo-wordmark.svg`);
+    assert.equal(wmRes.status, 200);
+    assert.match(wmRes.headers.get("content-type") || "", /image\/svg\+xml/);
+    const wmSvg = await wmRes.text();
+    assert.match(wmSvg, /viewBox="0 0 280 64"/);
+    assert.match(wmSvg, /Space Grotesk/);
+    assert.match(wmSvg, /#F4F7FC/i);
+    assert.match(wmSvg, /#BEF264/i);
+    assert.match(wmSvg, /#38BDF8/i);
+
+    // Bug #3: Verify POST /api/browse-folder (success & cancel)
+    const browseOk = await fetch(`${baseUrl}/api/browse-folder`, { method: "POST", body: "{}" });
+    assert.equal(browseOk.status, 200);
+    assert.deepEqual(await browseOk.json(), { ok: true, path: workspaceDir });
+
+    browseResult = { ok: false, canceled: true, path: "" };
+    const browseCancel = await fetch(`${baseUrl}/api/browse-folder`, { method: "POST", body: "{}" });
+    assert.equal(browseCancel.status, 200);
+    assert.equal((await browseCancel.json()).canceled, true);
+
+    const scanRes = await fetch(`${baseUrl}/api/scan`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ targetPath: workspaceDir })
+    });
+    assert.equal(scanRes.status, 200);
+    const scanJson = await scanRes.json();
+    assert.ok(scanJson.signals.includes("django"));
+
+    const stateRes = await fetch(`${baseUrl}/api/state?enclave=spaceframes`);
+    assert.equal(stateRes.status, 200);
+    const stateJson = await stateRes.json();
+    assert.equal(stateJson.tickets.length, 1);
+    assert.ok(stateJson.stack_signals.includes("django"));
+    assert.ok(stateJson.stack_signals.includes("postgres"));
+    assert.equal(stateJson.workspace.profile, "governed");
+    assert.equal(stateJson.workspace.level, "L1");
+
+    // Bug #1: Saving L3 on enclave updates GET /api/state workspace even when defaultCwd differs
+    const encUpdateRes = await fetch(`${baseUrl}/api/enclaves`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: "spaceframes", targetPath: workspaceDir, profile: "autonomous", scopes: ["fin-ops"] })
+    });
+    assert.equal(encUpdateRes.status, 200);
+    const stateAfterL3 = await (await fetch(`${baseUrl}/api/state?enclave=spaceframes`)).json();
+    assert.equal(stateAfterL3.workspace.profile, "autonomous");
+    assert.equal(stateAfterL3.workspace.level, "L3");
+
+    // Bug #4: Persona create, edit in-place, duplicate prevention, switch & delete
+    const pCreate = await (await fetch(`${baseUrl}/api/persona`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ title: "QA Systems Lead", archetype: "lead", work_mode: "dayjob", default_profile: "governed", note: "Strict review" })
+    })).json();
+    assert.equal(pCreate.ok, true);
+    const roleCountAfterCreate = pCreate.persona.roles.length;
+
+    const pEdit = await (await fetch(`${baseUrl}/api/persona`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: pCreate.role.id, title: "QA Principal Lead", archetype: "lead", work_mode: "dayjob", default_profile: "patrol", note: "Updated note" })
+    })).json();
+    assert.equal(pEdit.persona.roles.length, roleCountAfterCreate);
+    assert.equal(pEdit.role.title, "QA Principal Lead");
+
+    // Saving identical title/archetype/mode without id updates in place instead of duplicating
+    const pNoDup = await (await fetch(`${baseUrl}/api/persona`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ title: "QA Principal Lead", archetype: "lead", work_mode: "dayjob", default_profile: "governed", note: "No dup" })
+    })).json();
+    assert.equal(pNoDup.persona.roles.length, roleCountAfterCreate);
+
+    // Reject deleting active role
+    const delActiveRes = await fetch(`${baseUrl}/api/persona?id=${encodeURIComponent(pCreate.role.id)}`, { method: "DELETE" });
+    assert.equal(delActiveRes.status, 400);
+
+    // Switch back to original role, then delete temporary role
+    const firstRoleId = pNoDup.persona.roles.find(r => r.id !== pCreate.role.id).id;
+    const swRes = await fetch(`${baseUrl}/api/persona`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ active_role_id: firstRoleId })
+    });
+    assert.equal(swRes.status, 200);
+    const delRes = await fetch(`${baseUrl}/api/persona?id=${encodeURIComponent(pCreate.role.id)}`, { method: "DELETE" });
+    assert.equal(delRes.status, 200);
+    assert.equal((await delRes.json()).persona.roles.length, roleCountAfterCreate - 1);
+
+    // Bug #5: Legacy skills.json without tier field never returns undefined tiers
+    fs.writeFileSync(path.join(fakeHome, ".loopcraft", "skills.json"), JSON.stringify({
+      version: "6.0",
+      skills: [
+        { id: "ponytail", local_names: ["ponytail"], note: "Legacy entry without tier", install: "node -e process.exit(0)" },
+        { id: "custom-legacy", local_names: ["custom-legacy"], note: "Custom skill without tier" }
+      ]
+    }, null, 2));
+    const legacySkillsState = await (await fetch(`${baseUrl}/api/state?enclave=spaceframes`)).json();
+    assert.ok(legacySkillsState.skills.every(s => typeof s.tier === "string" && s.tier !== "undefined"));
+    const legacyPonytail = legacySkillsState.skills.find(s => s.id === "ponytail");
+    assert.equal(legacyPonytail.tier, "preset");
+
+    // Bug #5: Install fails cleanly (ok: false) if skill directory is still missing after install command
+    const failInstallRes = await (await fetch(`${baseUrl}/api/skills/install`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: "ponytail" })
+    })).json();
+    assert.equal(failInstallRes.ok, false);
+    assert.match(failInstallRes.error, /not found after install/i);
+  } finally {
+    srv.close();
+    process.env.HOME = prevHome;
+    fs.rmSync(otherDir, { recursive: true, force: true });
+  }
+
+  // 6. Verify clean uninstall preserves user state unless --purge
+  assert.equal(runCli(["uninstall"], env, workspaceDir).status, 0);
+  assert.ok(fs.existsSync(path.join(fakeHome, ".loopcraft", "user", "workspaces.json")));
+  assert.equal(runCli(["uninstall", "--purge"], env, workspaceDir).status, 0);
+  assert.ok(!fs.existsSync(path.join(fakeHome, ".loopcraft")));
+
+  fs.rmSync(fakeHome, { recursive: true, force: true });
+  fs.rmSync(workspaceDir, { recursive: true, force: true });
+});
+
+async function spawnCliAndWaitReady(args, env, cwd) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, [CLI, ...args], { env, cwd, stdio: ["ignore", "pipe", "pipe"] });
+    let out = "";
+    let err = "";
+    const timer = setTimeout(() => {
+      try { child.kill("SIGKILL"); } catch {}
+      reject(new Error(`Timed out waiting for CLI ready. stdout=${out} stderr=${err}`));
+    }, 8000);
+    child.stdout.on("data", chunk => {
+      out += chunk.toString("utf8");
+      const m = out.match(/http:\/\/127\.0\.0\.1:\d+[^\s]*/);
+      if (m) {
+        clearTimeout(timer);
+        resolve({ child, url: m[0], stdout: out });
+      }
+    });
+    child.stderr.on("data", chunk => { err += chunk.toString("utf8"); });
+    child.on("exit", code => {
+      if (!out.includes("http://127.0.0.1:")) {
+        clearTimeout(timer);
+        reject(new Error(`CLI exited early (${code}). stdout=${out} stderr=${err}`));
+      }
+    });
+  });
+}
+
+test("6-screen installer templates, SSE install/events, zero-arg routing, upgrade & dirty-git updater", async () => {
+  const fakeHome = fs.mkdtempSync(path.join(os.tmpdir(), "lc-inst-home-"));
+  const wsDir = fs.mkdtempSync(path.join(os.tmpdir(), "lc-inst-ws-"));
+  const prevHome = process.env.HOME;
+  process.env.HOME = fakeHome;
+
+  // 1. Fresh home has no .installed.json -> zero-arg opens installer
+  const envZero = { ...process.env, HOME: fakeHome, LOOPCRAFT_PORT: "0", LOOPCRAFT_NO_OPEN: "1" };
+  const firstRun = await spawnCliAndWaitReady([], envZero, wsDir);
+  try {
+    assert.match(firstRun.url, /\?mode=installer$/);
+    const instHtml = await (await fetch(firstRun.url)).text();
+    assert.doesNotMatch(instHtml, /id="sidebar"/);
+    assert.match(instHtml, /id="inst-step-1"/);
+    assert.match(instHtml, /id="inst-step-6"/);
+    assert.match(instHtml, /https:\/\/github\.com\/muhammadraja/);
+  } finally {
+    firstRun.child.kill("SIGTERM");
+    await new Promise(r => firstRun.child.once("exit", r));
+  }
+
+  // 2. Direct server API: probe, skills preview, SSE install, SSE state-changed events
+  const srv = createControlPlaneServer({ defaultCwd: wsDir });
+  await new Promise(resolve => srv.listen(0, "127.0.0.1", resolve));
+  const baseUrl = `http://127.0.0.1:${srv.address().port}`;
+  try {
+    // Uninstalled -> GET / renders installer
+    const rUninst = await (await fetch(`${baseUrl}/`)).text();
+    assert.doesNotMatch(rUninst, /id="sidebar"/);
+    const rAppForce = await (await fetch(`${baseUrl}/?mode=app`)).text();
+    assert.match(rAppForce, /id="sidebar"/);
+
+    const probe = await (await fetch(`${baseUrl}/api/probe`)).json();
+    assert.ok(Array.isArray(probe.system) && probe.system.some(x => x.id === "node"));
+    assert.ok(Array.isArray(probe.runtimes));
+
+    const prevSkills = await (await fetch(`${baseUrl}/api/skills/preview`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ archetype: "fullstack", signals: ["django"] })
+    })).json();
+    assert.ok(prevSkills.skills.length > 0);
+
+    // Run SSE installer endpoint (skipSkillInstall for offline test determinism)
+    const sseInstallRes = await fetch(`${baseUrl}/api/install/run`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        targetPath: wsDir,
+        enclave: "demo",
+        archetype: "fullstack",
+        work_mode: "solo",
+        profile: "autonomous",
+        skipSkillInstall: true
+      })
+    });
+    assert.equal(sseInstallRes.status, 200);
+    const sseText = await sseInstallRes.text();
+    assert.match(sseText, /event: step/);
+    assert.match(sseText, /event: complete/);
+    assert.ok(fs.existsSync(path.join(fakeHome, ".loopcraft", ".installed.json")));
+
+    // Installed -> GET / renders Control Plane
+    const rInstalled = await (await fetch(`${baseUrl}/`)).text();
+    assert.match(rInstalled, /id="sidebar"/);
+
+    // SSE /api/events receives state-changed upon ticket creation
+    const evRes = await fetch(`${baseUrl}/api/events`);
+    assert.equal(evRes.status, 200);
+    const reader = evRes.body.getReader();
+    const dec = new TextDecoder();
+    const firstChunk = dec.decode((await reader.read()).value);
+    assert.match(firstChunk, /event: ready/);
+
+    const tkCreate = await fetch(`${baseUrl}/api/tickets`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ enclave: "demo", title: "Verify SSE event" })
+    });
+    assert.equal(tkCreate.status, 201);
+
+    let receivedChange = "";
+    for (let i = 0; i < 4; i++) {
+      const next = await reader.read();
+      receivedChange += dec.decode(next.value || new Uint8Array());
+      if (receivedChange.includes("event: state-changed")) break;
+    }
+    await reader.cancel();
+    assert.match(receivedChange, /event: state-changed/);
+  } finally {
+    srv.close();
+  }
+
+  // 3. After installation, zero-arg entry launches Control Plane (no ?mode=installer)
+  const secondRun = await spawnCliAndWaitReady([], envZero, wsDir);
+  try {
+    assert.doesNotMatch(secondRun.url, /mode=installer/);
+  } finally {
+    secondRun.child.kill("SIGTERM");
+    await new Promise(r => secondRun.child.once("exit", r));
+  }
+
+  // 4. init --upgrade preserves user state
+  const rUpg = runCli(["init", "--upgrade"], { ...process.env, HOME: fakeHome }, wsDir);
+  assert.equal(rUpg.status, 0, rUpg.stderr);
+  const ticketsAfterUpg = JSON.parse(runCli(["ticket", "list", "--enclave", "demo", "--json"], { ...process.env, HOME: fakeHome }, wsDir).stdout);
+  assert.equal(ticketsAfterUpg.length, 1);
+
+  // 5. Dirty git clone guard on applyUpdate
+  const manifestFile = path.join(fakeHome, ".loopcraft", ".installed.json");
+  const curMan = JSON.parse(fs.readFileSync(manifestFile, "utf8"));
+  curMan.install_method = "git-clone";
+  fs.writeFileSync(manifestFile, JSON.stringify(curMan, null, 2));
+  const dirtyRes = applyUpdate({
+    runCmd: (cmd, args) => {
+      if (cmd === "git" && args[0] === "status") return { status: 0, stdout: " M runtime/server.mjs\n", stderr: "" };
+      return { status: 0, stdout: "", stderr: "" };
+    }
+  });
+  assert.equal(dirtyRes.ok, false);
+  assert.equal(dirtyRes.dirty, true);
+
+  process.env.HOME = prevHome;
+  fs.rmSync(fakeHome, { recursive: true, force: true });
+  fs.rmSync(wsDir, { recursive: true, force: true });
+});
+
+test("loopcraft worktree & brain distill (+ auto-distill on move to done)", () => {
+  const fakeHome = fs.mkdtempSync(path.join(os.tmpdir(), "lc-wt-home-"));
+  const parentDir = fs.mkdtempSync(path.join(os.tmpdir(), "lc-wt-parent-"));
+  const repoDir = path.join(parentDir, "app");
+  fs.mkdirSync(repoDir, { recursive: true });
+  const env = { ...process.env, HOME: fakeHome };
+
+  try {
+    spawnSync("git", ["init"], { cwd: repoDir, encoding: "utf8" });
+    spawnSync("git", ["config", "user.email", "qa@loopcraft.local"], { cwd: repoDir, encoding: "utf8" });
+    spawnSync("git", ["config", "user.name", "LoopCraft QA"], { cwd: repoDir, encoding: "utf8" });
+    fs.writeFileSync(path.join(repoDir, "README.md"), "# app\n", "utf8");
+    fs.writeFileSync(path.join(repoDir, ".env.example"), "PORT=4318\n", "utf8");
+    spawnSync("git", ["add", "."], { cwd: repoDir, encoding: "utf8" });
+    spawnSync("git", ["commit", "-m", "initial commit"], { cwd: repoDir, encoding: "utf8" });
+
+    assert.equal(runCli(["init", "--yes", "--no-ui", "--no-skill-install", "--path", repoDir, "--enclave", "app"], env, repoDir).status, 0);
+    const tk = JSON.parse(runCli(["ticket", "create", "Fix auth flow", "--json"], env, repoDir).stdout);
+
+    const wtOut = JSON.parse(runCli(["worktree", tk.id, "--enclave", "app", "--json"], env, repoDir).stdout);
+    assert.equal(wtOut.ok, true);
+    assert.equal(wtOut.env_copied, true);
+    assert.equal(wtOut.ticket.stage, "active");
+    assert.equal(wtOut.ticket.worktree, `wt-${tk.id.toLowerCase()}`);
+    assert.ok(fs.existsSync(path.join(wtOut.worktree_path, ".env")));
+
+    // Brain distill from .loop/attempts.json + .loop/artifacts/review.md + auto-distill on Complete
+    fs.mkdirSync(path.join(repoDir, ".loop", "artifacts"), { recursive: true });
+    fs.writeFileSync(path.join(repoDir, ".loop", "attempts.json"), JSON.stringify({
+      attempts: [{ sig: "deadbeef", gate: "pytest", error: "AssertionError: token expired" }]
+    }));
+    fs.writeFileSync(path.join(repoDir, ".loop", "artifacts", "review.md"), "- [BLOCKING] Always validate JWT expiry\n");
+
+    const moveDone = JSON.parse(runCli(["ticket", "move", tk.id, "Complete", "--json"], env, repoDir).stdout);
+    assert.equal(moveDone.stage, "done");
+
+    const brainDistill = JSON.parse(runCli(["brain", "distill", "--enclave", "app", "--json"], env, repoDir).stdout);
+    assert.equal(brainDistill.added_count, 0, "Auto-distill on move to Complete should have already recorded both lessons");
+    const decisions = fs.readFileSync(path.join(fakeHome, ".loopcraft", "user", "enclaves", "app", "decisions.md"), "utf8");
+    assert.match(decisions, /deadbeef/);
+    assert.match(decisions, /Always validate JWT expiry/);
+  } finally {
+    fs.rmSync(fakeHome, { recursive: true, force: true });
+    fs.rmSync(parentDir, { recursive: true, force: true });
+  }
+});
