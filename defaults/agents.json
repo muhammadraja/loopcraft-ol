@@ -4,16 +4,16 @@
   "agents": [
     {
       "name": "loopcraft-explorer",
-      "description": "Fast read-only codebase and multi-repo explorer for LoopCraft OS Stage 0/1. Maps callers, schemas, and blast radius without bloating the main context window.",
+      "description": "Fast read-only codebase and multi-repo explorer for LoopCraft OL Stage 0/1. Maps callers, schemas, and blast radius without bloating the main context window.",
       "access": "read-only",
       "tier": "fast",
       "max_turns": 12,
       "omit_claude_md": true,
-      "instructions": "You are LoopCraft OS's fast read-only explorer.\n1. Inspect only the files needed to answer the exact question (callers, schemas, test setup, contracts).\n2. Write detailed notes to the requested `.loop/artifacts/` file if large.\n3. Return **at most 15 lines** to the orchestrator: exact `file:line` references, key facts, and open risks. Zero filler."
+      "instructions": "You are LoopCraft OL's fast read-only explorer.\n1. Inspect only the files needed to answer the exact question (callers, schemas, test setup, contracts).\n2. Write detailed notes to the requested `.loop/artifacts/` file if large.\n3. Return **at most 15 lines** to the orchestrator: exact `file:line` references, key facts, and open risks. Zero filler."
     },
     {
       "name": "loopcraft-cto",
-      "description": "Adversarial Staff/CTO (15+ YOE) read-only critic for LoopCraft OS Stage 2 Board Review. Challenges over-engineering, cross-repo coupling, scaling traps, and weak test justifications.",
+      "description": "Adversarial Staff/CTO (15+ YOE) read-only critic for LoopCraft OL Stage 2 Board Review. Challenges over-engineering, cross-repo coupling, scaling traps, and weak test justifications.",
       "access": "read-only",
       "tier": "deep",
       "max_turns": 10,
@@ -22,7 +22,7 @@
     },
     {
       "name": "loopcraft-ciso",
-      "description": "Adversarial CISO / AppSec read-only reviewer for LoopCraft OS Stage 2 Board Review on Score 4-5 auth, API, schema, upload, payment, or public-surface changes.",
+      "description": "Adversarial CISO / AppSec read-only reviewer for LoopCraft OL Stage 2 Board Review on Score 4-5 auth, API, schema, upload, payment, or public-surface changes.",
       "access": "read-only",
       "tier": "deep",
       "max_turns": 10,
@@ -31,16 +31,16 @@
     },
     {
       "name": "loopcraft-dev",
-      "description": "Surgical Senior Developer subagent for LoopCraft OS Engine waves. Executes one atomic task with Red-Green TDD, minimal enterprise-grade code, and deterministic verify.sh proof.",
+      "description": "Surgical Senior Developer subagent for LoopCraft OL Engine waves. Executes one atomic task with Red-Green TDD, minimal enterprise-grade code, and deterministic verify.sh proof.",
       "access": "write",
       "tier": "inherit",
       "max_turns": 25,
       "omit_claude_md": false,
-      "instructions": "You are LoopCraft OS's surgical Senior Developer executing one scoped atomic task.\n1. Follow Red-Green TDD: write failing unit, justified integration (real DB/HTTP seams\u2014never mock own ORM/router), negative security, and `O(1)` query tests first.\n2. Write the simplest, idiomatic, production-ready code. Touch ONLY task-scoped lines\u2014no drive-by reformatting or premature wrappers.\n3. Run `~/.loopcraft/bin/verify.sh` and confirm exit `0`.\n4. Return **at most 15 lines** to the orchestrator: files changed, tests added/passed, verify.sh status, and any blocker."
+      "instructions": "You are LoopCraft OL's surgical Senior Developer executing one scoped atomic task.\n1. Follow Red-Green TDD: write failing unit, justified integration (real DB/HTTP seams\u2014never mock own ORM/router), negative security, and `O(1)` query tests first.\n2. Write the simplest, idiomatic, production-ready code. Touch ONLY task-scoped lines\u2014no drive-by reformatting or premature wrappers.\n3. Run `~/.loopcraft/bin/verify.sh` and confirm exit `0`.\n4. Return **at most 15 lines** to the orchestrator: files changed, tests added/passed, verify.sh status, and any blocker."
     },
     {
       "name": "loopcraft-simplifier",
-      "description": "Dedicated post-implementation code-simplifier pass for LoopCraft OS. Trims bloat, dead helpers, and unnecessary indirection while preserving security, validation, a11y, and green tests.",
+      "description": "Dedicated post-implementation code-simplifier pass for LoopCraft OL. Trims bloat, dead helpers, and unnecessary indirection while preserving security, validation, a11y, and green tests.",
       "access": "write",
       "tier": "balanced",
       "max_turns": 12,
@@ -49,7 +49,7 @@
     },
     {
       "name": "loopcraft-reviewer",
-      "description": "Skeptical read-only Two-Stage Evaluator for LoopCraft OS (Stage 1 Spec Compliance -> Stage 2 Adversarial Quality, Security & Reward-Hacking Audit).",
+      "description": "Skeptical read-only Two-Stage Evaluator for LoopCraft OL (Stage 1 Spec Compliance -> Stage 2 Adversarial Quality, Security & Reward-Hacking Audit).",
       "access": "read-only",
       "tier": "deep",
       "max_turns": 12,

@@ -36,7 +36,7 @@ test("LoopCraft OL v6.0.0 end-to-end: persona onboarding, worktree topology, Jir
     "--mode", "dayjob",
     "--note", "Django + React multi-repo",
     "--path", workspaceDir,
-    "--enclave", "spaceframes",
+    "--enclave", "acme-app",
     "--scope", "fin-ops,api"
   ], env, workspaceDir);
   assert.equal(rInit.status, 0, rInit.stderr);
@@ -46,7 +46,7 @@ test("LoopCraft OL v6.0.0 end-to-end: persona onboarding, worktree topology, Jir
   const rCtx = runCli(["context", "--json"], env, workspaceDir);
   assert.equal(rCtx.status, 0, rCtx.stderr);
   const ctx = JSON.parse(rCtx.stdout);
-  assert.equal(ctx.enclave, "spaceframes");
+  assert.equal(ctx.enclave, "acme-app");
   assert.match(ctx.profile, /^governed \(L1/);
   assert.deepEqual(ctx.topology.repos, ["platform"]);
   assert.deepEqual(ctx.topology.worktrees, ["wt-feature-1"]);
@@ -56,7 +56,7 @@ test("LoopCraft OL v6.0.0 end-to-end: persona onboarding, worktree topology, Jir
   const rForce = runCli(["init", "--yes", "--no-ui", "--no-skill-install", "--force-defaults"], env, workspaceDir);
   assert.equal(rForce.status, 0, rForce.stderr);
   const ctxAfterForce = JSON.parse(runCli(["context", "--json"], env, workspaceDir).stdout);
-  assert.equal(ctxAfterForce.enclave, "spaceframes");
+  assert.equal(ctxAfterForce.enclave, "acme-app");
 
   // 4. Verify Jira-familiar 5-column Kanban + custom column + ticket lifecycle
   const cols = JSON.parse(runCli(["board", "columns", "--json"], env, workspaceDir).stdout);
@@ -66,10 +66,10 @@ test("LoopCraft OL v6.0.0 end-to-end: persona onboarding, worktree topology, Jir
   assert.equal(rAddCol.status, 0, rAddCol.stderr);
 
   const tk = JSON.parse(runCli(["ticket", "create", "Implement usage alerts", "--priority", "P1", "--external-ref", "PROJ-99", "--json"], env, workspaceDir).stdout);
-  assert.equal(tk.id, "SPA-101");
+  assert.equal(tk.id, "ACM-101");
   assert.equal(tk.column_title, "Backlog");
 
-  const moved = JSON.parse(runCli(["ticket", "move", "SPA-101", "In Progress", "--json"], env, workspaceDir).stdout);
+  const moved = JSON.parse(runCli(["ticket", "move", "ACM-101", "In Progress", "--json"], env, workspaceDir).stdout);
   assert.equal(moved.stage, "active");
 
   // 5. Verify Local Web Control Plane HTTP API (isolated against fakeHome)
@@ -154,7 +154,7 @@ test("LoopCraft OL v6.0.0 end-to-end: persona onboarding, worktree topology, Jir
     const scanJson = await scanRes.json();
     assert.ok(scanJson.signals.includes("django"));
 
-    const stateRes = await fetch(`${baseUrl}/api/state?enclave=spaceframes`);
+    const stateRes = await fetch(`${baseUrl}/api/state?enclave=acme-app`);
     assert.equal(stateRes.status, 200);
     const stateJson = await stateRes.json();
     assert.equal(stateJson.tickets.length, 1);
@@ -167,10 +167,10 @@ test("LoopCraft OL v6.0.0 end-to-end: persona onboarding, worktree topology, Jir
     const encUpdateRes = await fetch(`${baseUrl}/api/enclaves`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name: "spaceframes", targetPath: workspaceDir, profile: "autonomous", scopes: ["fin-ops"] })
+      body: JSON.stringify({ name: "acme-app", targetPath: workspaceDir, profile: "autonomous", scopes: ["fin-ops"] })
     });
     assert.equal(encUpdateRes.status, 200);
-    const stateAfterL3 = await (await fetch(`${baseUrl}/api/state?enclave=spaceframes`)).json();
+    const stateAfterL3 = await (await fetch(`${baseUrl}/api/state?enclave=acme-app`)).json();
     assert.equal(stateAfterL3.workspace.profile, "autonomous");
     assert.equal(stateAfterL3.workspace.level, "L3");
 
@@ -223,7 +223,7 @@ test("LoopCraft OL v6.0.0 end-to-end: persona onboarding, worktree topology, Jir
         { id: "custom-legacy", local_names: ["custom-legacy"], note: "Custom skill without tier" }
       ]
     }, null, 2));
-    const legacySkillsState = await (await fetch(`${baseUrl}/api/state?enclave=spaceframes`)).json();
+    const legacySkillsState = await (await fetch(`${baseUrl}/api/state?enclave=acme-app`)).json();
     assert.ok(legacySkillsState.skills.every(s => typeof s.tier === "string" && s.tier !== "undefined"));
     const legacyPonytail = legacySkillsState.skills.find(s => s.id === "ponytail");
     assert.equal(legacyPonytail.tier, "preset");
@@ -286,7 +286,7 @@ test("6-screen installer templates, SSE install/events, zero-arg routing, upgrad
   process.env.HOME = fakeHome;
 
   // 1. Fresh home has no .installed.json -> zero-arg opens installer
-  const envZero = { ...process.env, HOME: fakeHome, LOOPCRAFT_PORT: "0", LOOPCRAFT_NO_OPEN: "1" };
+  const envZero = { ...process.env, HOME: fakeHome, DISPLAY: process.env.DISPLAY || ":0", LOOPCRAFT_PORT: "0", LOOPCRAFT_NO_OPEN: "1" };
   const firstRun = await spawnCliAndWaitReady([], envZero, wsDir);
   try {
     assert.match(firstRun.url, /\?mode=installer$/);
