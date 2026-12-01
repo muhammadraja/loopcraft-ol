@@ -215,6 +215,14 @@
           </div>
           <p class="muted">Saved in <code>~/.loopcraft/user/persona.json</code> and inherited across sessions. Switch, edit, or add roles anytime.</p>
           <div id="roles-list" style="margin-bottom:12px"></div>
+          <div class="glass-sub" style="padding:12px 14px;border-radius:12px;margin-bottom:12px">
+            <div class="tid" style="margin-bottom:6px">CREATE ROLE WITH AI</div>
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+              <input id="app-ai-role-prompt" style="flex:1;min-width:220px" placeholder="Describe any role, e.g., CEO managing product strategy, engineering priorities, and release readiness" />
+              <button type="button" id="app-ai-role-btn" class="btn" onclick="generateAppRoleWithAI()">Generate Role with AI ✨</button>
+            </div>
+            <div id="app-ai-role-preview" style="display:none;margin-top:10px;font-size:.82rem"></div>
+          </div>
           <div id="role-form-status" class="muted" style="margin-bottom:8px;font-family:var(--font-mono);font-size:.76rem"></div>
           <div id="archetype-cards" class="choice-grid"></div>
           <div class="grid-2">
@@ -436,6 +444,7 @@ let ACTIVE_TICKET_ID = "";
 let SKILL_FILTER = "all";
 let SELECTED_ARCHETYPE = "fullstack";
 let EDITING_ROLE_ID = "";
+let APP_GENERATED_ROLE = null;
 let ROLE_FORM_INITIALIZED = false;
 let LAST_SYNCED_ENCLAVE = "";
 let SCAN_TIMER = null;
@@ -673,6 +682,7 @@ function renderOnboarding() {
         <span class="pill">${escapeHtml(r.work_mode)}</span>
         <span class="pill accent">${escapeHtml(r.default_profile || 'governed')}</span>
         <div class="muted">${escapeHtml(r.note || 'No working-style note yet')}</div>
+        ${Array.isArray(r.focus_areas) && r.focus_areas.length ? `<div class="meta" style="margin-top:5px;margin-bottom:0">${r.focus_areas.slice(0, 4).map(f => `<span class="tag">${escapeHtml(f)}</span>`).join('')}</div>` : ''}
       </div>
       <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
         ${r.id === p.active_role_id ? '<span class="pill ok">Active Role</span>' : `<button class="btn" onclick="activateRole('${escapeAttr(r.id)}')">Switch</button>`}
@@ -770,13 +780,57 @@ function editRole(id) {
 
 function startNewRole() {
   EDITING_ROLE_ID = '';
+  APP_GENERATED_ROLE = null;
   SELECTED_ARCHETYPE = 'fullstack';
   document.getElementById('role-mode').value = 'dayjob';
   document.getElementById('role-title').value = '';
   document.getElementById('role-note').value = '';
   document.getElementById('role-form-status').textContent = 'Creating new persona role';
+  const prevBox = document.getElementById('app-ai-role-preview');
+  if (prevBox) prevBox.style.display = 'none';
   renderOnboarding();
   document.getElementById('role-title').focus();
+}
+
+async function generateAppRoleWithAI() {
+  const promptEl = document.getElementById('app-ai-role-prompt');
+  const btn = document.getElementById('app-ai-role-btn');
+  const prevBox = document.getElementById('app-ai-role-preview');
+  const prompt = promptEl.value.trim();
+  if (!prompt) return toast('Enter a short role description first');
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span> Generating…';
+  try {
+    const res = await api('/api/roles/generate', { method: 'POST', body: JSON.stringify({ prompt }) });
+    const role = res.role;
+    APP_GENERATED_ROLE = role;
+    EDITING_ROLE_ID = '';
+    SELECTED_ARCHETYPE = role.archetype || 'fullstack';
+    document.getElementById('role-mode').value = role.work_mode || 'dayjob';
+    document.getElementById('role-title').value = role.title || '';
+    document.getElementById('role-note').value = role.note || '';
+    document.getElementById('role-form-status').textContent = `AI Draft Ready: ${role.title} (review fields & click Save Role)`;
+    const card = document.querySelector(`#profile-cards .choice-card[data-prof="${role.default_profile}"]`);
+    if (card) pickProfile(role.default_profile, card);
+    renderOnboarding();
+
+    prevBox.style.display = 'block';
+    prevBox.innerHTML = `
+      <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px">
+        <span class="pill ok">AI Draft: ${escapeHtml(role.title)}</span>
+        <span class="pill accent">${escapeHtml(role.archetype)}</span>
+        <span class="pill secondary">${escapeHtml(role.default_profile)}</span>
+      </div>
+      <div class="muted" style="margin-bottom:5px">${escapeHtml(role.governance_hint || '')}</div>
+      <div style="display:flex;flex-wrap:wrap;gap:5px">${(role.focus_areas || []).map(f => `<span class="tag">${escapeHtml(f)}</span>`).join('')}</div>
+    `;
+    toast(`Generated role '${role.title}' — review and click Save Role`);
+  } catch (e) {
+    toast(e.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Generate Role with AI ✨';
+  }
 }
 
 async function removeRole(id) {
@@ -812,9 +866,14 @@ async function saveRoleOnly() {
         archetype: SELECTED_ARCHETYPE,
         work_mode: mode,
         default_profile: profile,
-        note: document.getElementById('role-note').value
+        note: document.getElementById('role-note').value,
+        focus_areas: APP_GENERATED_ROLE?.focus_areas,
+        governance_hint: APP_GENERATED_ROLE?.governance_hint,
+        subagent_framing: APP_GENERATED_ROLE?.subagent_framing,
+        preferred_skills: APP_GENERATED_ROLE?.preferred_skills
       })
     });
+    APP_GENERATED_ROLE = null;
     if (res.role) syncRoleForm(res.role);
     toast(EDITING_ROLE_ID ? 'Role updated' : 'Role saved');
     await refreshState();

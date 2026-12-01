@@ -36,6 +36,7 @@ import {
   getActivePersona,
   upsertRole,
   deleteRole,
+  generateRoleFromPrompt,
   scanStackSignals,
   discoverCandidateWorkspaces,
   computeSkillRecommendations,
@@ -351,18 +352,26 @@ export function createControlPlaneServer({ defaultCwd = process.cwd(), browseFol
 
           emit("step", { label: "2. Persona & Role", status: "running", message: "Saving active persona role & work context…" });
           const archetype = body.archetype || "fullstack";
+          const workMode = body.work_mode || "dayjob";
+          const profile = body.profile || (workMode === "solo" ? "autonomous" : "governed");
           const catalogArch = (getCatalog("personas").archetypes || []).find(a => a.id === archetype);
-          const roleId = `default-${archetype}`;
-          const roleTitle = (body.role_title || "").trim() || (catalogArch?.label || archetype).replace(/\s*\(.*\)$/, "");
-          upsertRole({
-            id: roleId,
+          const defaultArchTitle = (catalogArch?.label || archetype).replace(/\s*\(.*\)$/, "").trim();
+          const roleTitle = (body.role_title || "").trim() || defaultArchTitle;
+          const isDefaultRole = roleTitle.toLowerCase() === defaultArchTitle.toLowerCase();
+          const explicitRoleId = (body.role_id || "").trim() || (isDefaultRole ? `default-${archetype}` : undefined);
+          const savedRole = upsertRole({
+            id: explicitRoleId,
             title: roleTitle,
             archetype,
-            work_mode: body.work_mode || "company",
+            work_mode: workMode,
+            default_profile: profile,
             note: body.role_note || "",
-            set_active: true
+            preferred_skills: Array.isArray(body.preferred_skills) ? body.preferred_skills : undefined,
+            focus_areas: Array.isArray(body.focus_areas) ? body.focus_areas : undefined,
+            governance_hint: body.governance_hint,
+            subagent_framing: body.subagent_framing
           });
-          emit("step", { label: "2. Persona & Role", status: "ok", message: `Active persona set to '${roleTitle}' (${archetype}, ${body.work_mode || "company"}).` });
+          emit("step", { label: "2. Persona & Role", status: "ok", message: `Active persona set to '${savedRole.title}' (${savedRole.id}, ${archetype}, ${workMode}).` });
 
           let finalEnclave = body.enclave || "default";
           emit("step", { label: "3. Workspace & Governance", status: "running", message: "Binding enclave workspace & governance guardrails…" });
@@ -371,14 +380,15 @@ export function createControlPlaneServer({ defaultCwd = process.cwd(), browseFol
             const wsEntry = bindEnclave({
               name: encName,
               targetPath: body.targetPath,
-              profile: body.profile || "governed",
+              profile,
               scopes: Array.isArray(body.scopes) ? body.scopes : [],
+              roleId: savedRole.id,
               vpnUrl: body.vpnUrl || ""
             });
             finalEnclave = wsEntry.enclave;
             emit("step", { label: "3. Workspace & Governance", status: "ok", message: `Bound '${wsEntry.enclave}' (${wsEntry.profile}) -> ${wsEntry.path}` });
           } else {
-            emit("step", { label: "3. Workspace & Governance", status: "ok", message: `Initialized default enclave '${finalEnclave}' (${body.profile || "governed"}).` });
+            emit("step", { label: "3. Workspace & Governance", status: "ok", message: `Initialized default enclave '${finalEnclave}' (${profile}).` });
           }
 
           emit("step", { label: "4. Skills & Security Audit", status: "running", message: "Verifying & installing selected skills…" });
@@ -438,6 +448,12 @@ export function createControlPlaneServer({ defaultCwd = process.cwd(), browseFol
           broadcastSse("state-changed", { source: "update", ts: Date.now() });
         }
         return sendJson(res, 200, result);
+      }
+
+      if (req.method === "POST" && pathname === "/api/roles/generate") {
+        const body = await readBody(req);
+        const role = generateRoleFromPrompt({ prompt: body.prompt, useLocalCli: Boolean(body.useLocalCli) });
+        return sendJson(res, 200, { ok: true, role });
       }
 
       if (req.method === "GET" && pathname === "/api/state") {

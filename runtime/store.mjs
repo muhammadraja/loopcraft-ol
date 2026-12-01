@@ -209,11 +209,23 @@ function slugifyRoleId(str) {
     .replace(/^-|-$/g, "") || "role";
 }
 
-export function upsertRole({ id, title, archetype = "fullstack", work_mode = "dayjob", default_profile, note = "", preferred_skills }) {
+export function upsertRole({
+  id,
+  title,
+  archetype = "fullstack",
+  work_mode = "dayjob",
+  default_profile,
+  note = "",
+  preferred_skills,
+  focus_areas,
+  governance_hint,
+  subagent_framing
+}) {
   const data = loadPersonas();
   const archetypes = getCatalog("personas").archetypes || [];
   const archObj = archetypes.find(a => a.id === archetype) || archetypes[0] || { label: "Full-Stack Developer", default_skills: ["graphify", "ponytail", "archify"] };
-  const computedTitle = String(title || archObj.label.replace(/\s*\(.*\)$/, "")).trim();
+  const defaultArchTitle = archObj.label.replace(/\s*\(.*\)$/, "").trim();
+  const computedTitle = String(title || defaultArchTitle).trim();
   const profile = default_profile || (work_mode === "solo" ? "autonomous" : "governed");
 
   let existingIdx = id ? data.roles.findIndex(r => r.id === id) : -1;
@@ -229,11 +241,15 @@ export function upsertRole({ id, title, archetype = "fullstack", work_mode = "da
   if (existingIdx >= 0) {
     roleId = data.roles[existingIdx].id;
   } else if (!roleId) {
-    const base = slugifyRoleId(computedTitle !== archObj.label.replace(/\s*\(.*\)$/, "") ? `${computedTitle}-${work_mode}` : `${archetype}-${work_mode}`);
+    const isDefaultTitle = computedTitle.toLowerCase() === defaultArchTitle.toLowerCase();
+    const base = isDefaultTitle ? `default-${archetype}` : slugifyRoleId(computedTitle);
     roleId = base;
-    let suffix = 2;
-    while (data.roles.some(r => r.id === roleId)) {
-      roleId = `${base}-${suffix++}`;
+    if (data.roles.some(r => r.id === roleId)) {
+      roleId = `${base}-${work_mode}`;
+      let suffix = 2;
+      while (data.roles.some(r => r.id === roleId)) {
+        roleId = `${base}-${suffix++}`;
+      }
     }
   }
 
@@ -253,6 +269,12 @@ export function upsertRole({ id, title, archetype = "fullstack", work_mode = "da
     note: String(note || "").trim(),
     preferred_skills: skills
   };
+  const nextFocus = Array.isArray(focus_areas) ? focus_areas.map(s => String(s || "").trim()).filter(Boolean) : prev?.focus_areas;
+  if (Array.isArray(nextFocus) && nextFocus.length > 0) entry.focus_areas = nextFocus;
+  const nextHint = governance_hint !== undefined ? String(governance_hint || "").trim() : prev?.governance_hint;
+  if (nextHint) entry.governance_hint = nextHint;
+  const nextFraming = subagent_framing !== undefined ? String(subagent_framing || "").trim() : prev?.subagent_framing;
+  if (nextFraming) entry.subagent_framing = nextFraming;
 
   if (existingIdx >= 0) {
     data.roles[existingIdx] = entry;
@@ -262,6 +284,145 @@ export function upsertRole({ id, title, archetype = "fullstack", work_mode = "da
   data.active_role_id = entry.id;
   savePersonas(data);
   return entry;
+}
+
+function extractRoleTitleFromPrompt(prompt, archObj) {
+  const clean = String(prompt || "").trim().replace(/\s+/g, " ");
+  if (/\bceo\b/i.test(clean)) return "CEO";
+  const prefixMatch = clean.match(/^((?:[A-Z0-9&][A-Za-z0-9&/+.-]*\s+){0,6}[A-Z][A-Za-z0-9/+.-]*)\s+(?:managing|leading|overseeing|building|owning|focused on|responsible for|who|running|handling|designing)\b/);
+  if (prefixMatch && prefixMatch[1].trim().length >= 3 && prefixMatch[1].trim().length <= 44) {
+    return prefixMatch[1].trim();
+  }
+  const asMatch = clean.match(/\bas\s+(?:a|an)\s+([A-Za-z0-9&/+\s-]{3,42}?)(?:[.,;]|$)/i);
+  if (asMatch) {
+    return asMatch[1].trim().replace(/\b\w/g, c => c.toUpperCase());
+  }
+  if (clean.length <= 36 && !/[.!?]/.test(clean)) {
+    return clean.replace(/\b\w/g, c => c.toUpperCase());
+  }
+  return archObj.label.replace(/\s*\(.*\)$/, "").trim();
+}
+
+export function generateRoleFromPrompt({ prompt, useLocalCli = false } = {}) {
+  const text = String(prompt || "").trim();
+  if (!text) throw new Error("Role description prompt is required.");
+
+  const personasCatalog = getCatalog("personas").archetypes || [];
+  const skillsCatalog = getCatalog("skills").skills || [];
+  const validSkillIds = new Set(skillsCatalog.map(s => s.id));
+
+  if (useLocalCli && process.env.LOOPCRAFT_AI_CLI) {
+    const cliParts = String(process.env.LOOPCRAFT_AI_CLI).trim().split(/\s+/);
+    const aiRes = spawnSync(cliParts[0], [...cliParts.slice(1), `Return JSON {title,archetype,work_mode,default_profile,note,focus_areas,preferred_skills,governance_hint,subagent_framing} for role: ${text}`], {
+      encoding: "utf8",
+      timeout: 8000
+    });
+    if (aiRes.status === 0 && aiRes.stdout) {
+      const jsonMatch = aiRes.stdout.match(/\{[\s\S]*\}/);
+      if (jsonMatch) {
+        try {
+          const parsed = JSON.parse(jsonMatch[0]);
+          if (parsed?.title && parsed?.archetype) {
+            return {
+              id: slugifyRoleId(parsed.title),
+              title: String(parsed.title).trim(),
+              archetype: parsed.archetype,
+              work_mode: parsed.work_mode === "solo" ? "solo" : "dayjob",
+              default_profile: parsed.default_profile || "governed",
+              governance_hint: String(parsed.governance_hint || "").trim(),
+              summary: String(parsed.note || parsed.summary || text).trim(),
+              note: String(parsed.note || text).trim(),
+              focus_areas: Array.isArray(parsed.focus_areas) ? parsed.focus_areas.slice(0, 5) : [],
+              preferred_skills: (Array.isArray(parsed.preferred_skills) ? parsed.preferred_skills : []).filter(id => validSkillIds.has(id)),
+              subagent_framing: String(parsed.subagent_framing || "").trim(),
+              source: "local-cli"
+            };
+          }
+        } catch {}
+      }
+    }
+  }
+
+  let archetype = "fullstack";
+  if (/\bceo\b|\bchief\s+executive\b|\bexecutive\s+operator\b|\broadmap\s+priorit|\bstrategic\s+direction\b/i.test(text)) {
+    archetype = "ceo";
+  } else if (/\bfounder\b|\bindie\b|\bmvp\b|\bgreenfield\b/i.test(text)) {
+    archetype = "founder";
+  } else if (/\bciso\b|\bsecurity\s+architect\b|\bstaff\b|\bprincipal\b|\btech\s+lead\b|\barchitect\b/i.test(text)) {
+    archetype = "lead";
+  } else if (/\bdjango\b|\bpostgres\b|\bbackend\b|\bplatform\b|\bapi\b|\binfra/i.test(text)) {
+    archetype = "backend";
+  } else if (/\bfrontend\b|\breact\b|\bnext\.?js\b|\bvue\b|\bui\/ux\b|\bdesign\b/i.test(text)) {
+    archetype = "frontend";
+  }
+
+  const archObj = personasCatalog.find(a => a.id === archetype) || personasCatalog[0] || {
+    id: "fullstack",
+    label: "Full-Stack Developer",
+    default_skills: ["graphify", "ponytail", "archify"],
+    studio_focus: "End-to-end delivery with clean contracts and tests."
+  };
+
+  const soloMatch = /\bsolo\b|\bpersonal\b|\bindie\b|\bgreenfield\b|\bfew\s+apps\b|\bstartup\b|\bmy\s+own\b/i.test(text);
+  const work_mode = soloMatch ? "solo" : "dayjob";
+  let default_profile = work_mode === "solo" ? "autonomous" : "governed";
+  if (/\bobserver\b|\bread[- ]?only\b|\bl0\b/i.test(text)) default_profile = "observer";
+  else if (/\bpatrol\b|\bl2\b|\bsentinel\b/i.test(text)) default_profile = "patrol";
+  else if (/\bautonom|\bl3\b/i.test(text)) default_profile = "autonomous";
+  else if (/\bgoverned\b|\bl1\b|\bday[- ]?job\b|\bcompliance\b|\benterprise\b/i.test(text)) default_profile = "governed";
+
+  const title = extractRoleTitleFromPrompt(text, archObj);
+  const id = slugifyRoleId(title);
+
+  const skillSet = new Set(archObj.default_skills || ["graphify", "ponytail", "archify"]);
+  if (/\bdjango\b|\bpostgres\b|\bsql\b|\bdatabase\b|\bprisma\b/i.test(text)) skillSet.add("supabase-postgres-best-practices");
+  if (/\breact\b|\bui\b|\bux\b|\bdesign\b|\bfrontend\b/i.test(text)) {
+    skillSet.add("ui-ux-pro-max");
+    skillSet.add("impeccable");
+  }
+  if (/\bceo\b|\bstrategy\b|\broadmap\b|\bdecision|\bdocs\b|\brelease\b/i.test(text)) skillSet.add("humanizer");
+  const preferred_skills = [...skillSet].filter(s => validSkillIds.has(s));
+
+  const focusMap = {
+    ceo: ["Strategic roadmap & priority gating", "Cross-enclave delegation & blast-radius control", "Trade-off, risk & release readiness sign-off", "Concise BLUF executive decision synthesis"],
+    founder: ["Rapid MVP delivery with guarded defaults", "Product outcomes & UX polish", "Minimal architecture without premature abstraction"],
+    lead: ["Multi-repo architecture & API contracts", "Security boundaries, STRIDE & brownfield CVE gates", "Rigorous two-stage Proof Bundle sign-off"],
+    backend: ["Schema migrations, indexing & query complexity", "AuthZ/IDOR boundaries & input validation", "Deterministic API & service tests"],
+    frontend: ["Visual hierarchy & design system tokens", "Accessible interaction polish & responsive states", "Playwright browser verification & screenshots"],
+    fullstack: ["End-to-end API, DB & UI delivery", "Minimal idiomatic diffs with Red-Green TDD", "Verified Proof Bundles before merge"]
+  };
+  const focus_areas = [...(focusMap[archetype] || focusMap.fullstack)];
+  if (/\bsecurity\b|\bappsec\b|\bauth\b/i.test(text) && !focus_areas.some(f => /security/i.test(f))) {
+    focus_areas.unshift("5-point STRIDE threat modeling & negative authZ testing");
+  }
+  if (/\bstrategy\b|\bproduct\b|\brelease\b/i.test(text) && archetype !== "ceo") {
+    focus_areas.push("Release readiness & strategic trade-off alignment");
+  }
+
+  const governanceHints = {
+    observer: "L0 Scout (Read-Only): audits & specs only — zero repository writes.",
+    governed: "L1 Steward (Governed Default): human plan sign-off, Deletion Narratives & stops before git push.",
+    patrol: "L2 Sentinel: automated CI triage & Draft PR preparation stopping before merge.",
+    autonomous: "L3 Autopilot: fast autonomous waves after Goal Package approval, gated by verify.sh + Proof Bundles."
+  };
+  const governance_hint = governanceHints[default_profile] || governanceHints.governed;
+  const subagent_framing = `Frame Studio, Board (CTO/CISO), and Proof summaries for ${title}: emphasize ${focus_areas.slice(0, 3).join(", ")}.`;
+  const note = text.length > 220 ? `${text.slice(0, 217).trim()}...` : text;
+
+  return {
+    id,
+    title,
+    archetype,
+    work_mode,
+    default_profile,
+    governance_hint,
+    summary: archObj.summary || note,
+    note,
+    focus_areas: focus_areas.slice(0, 4),
+    preferred_skills,
+    subagent_framing,
+    source: "smart-template"
+  };
 }
 
 export function deleteRole(roleId) {
@@ -607,6 +768,7 @@ export function resolveWorkspace(cwd) {
     level_name: profileObj.level_name || "Steward",
     enclave,
     workspace_path: matchedWs?.path || absCwd,
+    role_id: roleObj?.id || "",
     persona: roleObj,
     commit_conventions: matchedWs?.commit_conventions || {
       format: "<type>(<scope>): <summary>",
@@ -648,6 +810,7 @@ export function resolveEnclaveWorkspace(enclaveName, fallbackCwd = process.cwd()
     level_name: profileObj.level_name || "Steward",
     enclave: matchedWs.enclave,
     workspace_path: matchedWs.path ? canonicalPath(matchedWs.path) : canonicalPath(fallbackCwd),
+    role_id: roleObj?.id || "",
     persona: roleObj,
     commit_conventions: matchedWs.commit_conventions || {
       format: "<type>(<scope>): <summary>",
