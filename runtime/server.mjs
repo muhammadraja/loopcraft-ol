@@ -52,7 +52,13 @@ import {
   listTickets,
   createTicket,
   updateTicket,
-  deleteTicket
+  deleteTicket,
+  computeDashboardMetrics,
+  recordTelemetryEvent,
+  listSessions,
+  promoteSessionToTicket,
+  smartIntakeTicket,
+  listEnclaveHistory
 } from "./store.mjs";
 import { refreshOsRuntime } from "./installer_core.mjs";
 
@@ -475,7 +481,8 @@ export function createControlPlaneServer({ defaultCwd = process.cwd(), browseFol
         const brain = {
           decisions: fs.existsSync(path.join(encDir, "decisions.md")) ? fs.readFileSync(path.join(encDir, "decisions.md"), "utf8") : "",
           glossary: fs.existsSync(path.join(encDir, "glossary.md")) ? fs.readFileSync(path.join(encDir, "glossary.md"), "utf8") : "",
-          conventions: fs.existsSync(path.join(encDir, "conventions.md")) ? fs.readFileSync(path.join(encDir, "conventions.md"), "utf8") : ""
+          conventions: fs.existsSync(path.join(encDir, "conventions.md")) ? fs.readFileSync(path.join(encDir, "conventions.md"), "utf8") : "",
+          history: listEnclaveHistory(activeEnclave, 15)
         };
 
         return sendJson(res, 200, {
@@ -493,8 +500,87 @@ export function createControlPlaneServer({ defaultCwd = process.cwd(), browseFol
           board: getBoard(activeEnclave),
           tickets: listTickets(activeEnclave),
           brain,
+          dashboard: computeDashboardMetrics(activeEnclave),
           doctor: getDoctorSummary()
         });
+      }
+
+      if (req.method === "GET" && pathname === "/api/dashboard") {
+        const cwdWs = resolveWorkspace(defaultCwd);
+        const wsAll = loadWorkspaces().workspaces || [];
+        const requestedEnc = url.searchParams.get("enclave");
+        const activeEnclave = requestedEnc || (cwdWs.enclave !== "unbound" ? cwdWs.enclave : (wsAll[0]?.enclave || "default"));
+        const minAge = url.searchParams.get("minAgeDays");
+        const staleDays = url.searchParams.get("staleDays");
+        const metrics = computeDashboardMetrics(activeEnclave, {
+          force: url.searchParams.get("refresh") === "1",
+          minAgeDays: minAge !== null ? Number(minAge) : undefined,
+          staleDays: staleDays !== null ? Number(staleDays) : undefined
+        });
+        return sendJson(res, 200, metrics);
+      }
+
+      if (req.method === "GET" && pathname === "/api/sessions") {
+        const enc = url.searchParams.get("enclave") || "";
+        const limit = Number(url.searchParams.get("limit") || 20);
+        return sendJson(res, 200, { ok: true, sessions: listSessions({ enclave: enc, limit }) });
+      }
+
+      if (req.method === "POST" && pathname === "/api/telemetry/event") {
+        const body = await readBody(req);
+        const result = recordTelemetryEvent(body);
+        broadcastSse("state-changed", { source: "telemetry", enclave: result.event.enclave, ts: Date.now() });
+        return sendJson(res, 201, { ok: true, ...result });
+      }
+
+      if (req.method === "POST" && pathname.startsWith("/api/sessions/") && pathname.endsWith("/promote")) {
+        const sessionId = decodeURIComponent(pathname.slice("/api/sessions/".length, -"/promote".length));
+        const body = await readBody(req);
+        const result = promoteSessionToTicket(sessionId, body);
+        broadcastSse("state-changed", { source: "session-promote", enclave: result.ticket.enclave, id: result.ticket.id, ts: Date.now() });
+        return sendJson(res, result.already_promoted ? 200 : 201, { ok: true, ...result });
+      }
+
+      if (req.method === "POST" && pathname === "/api/intake") {
+        const body = await readBody(req);
+        const result = smartIntakeTicket(body.text || body.prompt || "", {
+          enclave: body.enclave || "",
+          defaultHarness: body.harness || ""
+        });
+        broadcastSse("state-changed", { source: "intake", enclave: result.ticket.enclave, id: result.ticket.id, ts: Date.now() });
+        return sendJson(res, 201, { ok: true, ...result });
+      }
+
+      if (req.method === "POST" && pathname === "/api/nudges/create-ticket") {
+        const body = await readBody(req);
+        const enc = body.enclave || "default";
+        const repo = String(body.repo || enc).trim();
+        const title = String(body.title || `Ship & close remaining work in ${repo}`).trim();
+        const board = getBoard(enc);
+        const targetCol = board.columns.find(c => c.stage === "ready") || board.columns.find(c => c.stage === "backlog") || board.columns[0];
+        const reason = String(body.reason || "Stalled project nudge triggered from Mission Control Dashboard.").trim();
+        const ticket = createTicket(enc, {
+          title,
+          description: `Created from Stalled-Project "Let's Get This Done" nudge for \`${repo}\`.\n\nSignal: ${reason}`,
+          column: targetCol.id,
+          priority: body.priority || "P2",
+          type: "chore",
+          repos: repo ? [repo] : [],
+          acceptance: [
+            `Audit remaining unshipped work in ${repo}`,
+            "Ship or close out dangling tasks and record final verification"
+          ]
+        });
+        recordTelemetryEvent({
+          kind: "intake",
+          enclave: enc,
+          harness: "antigravity",
+          repo,
+          summary: `Nudge ticket ${ticket.id}: ${ticket.title}`,
+          ticket_id: ticket.id
+        });
+        broadcastSse("state-changed", { source: "nudge-ticket", enclave: enc, id: ticket.id, ts: Date.now() });
+        return sendJson(res, 201, { ok: true, ticket });
       }
 
       if (req.method === "POST" && pathname === "/api/browse-folder") {
@@ -644,7 +730,7 @@ export function createControlPlaneServer({ defaultCwd = process.cwd(), browseFol
 
       sendJson(res, 404, { error: "Not found" });
     } catch (err) {
-      sendJson(res, 400, { error: err.message || String(err) });
+      sendJson(res, err.statusCode || 400, { error: err.message || String(err) });
     }
   });
 

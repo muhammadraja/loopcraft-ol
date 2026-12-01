@@ -548,3 +548,203 @@ test("Built-in CEO role, custom onboarding role persistence, and POST /api/roles
     fs.rmSync(wsDir, { recursive: true, force: true });
   }
 });
+
+test("Mission Control Dashboard default home, top nav Board access, telemetry, Smart Intake, Session CV promote, stalled nudges & completion history", async () => {
+  const fakeHome = fs.mkdtempSync(path.join(os.tmpdir(), "lc-dash-home-"));
+  const wsDir = fs.mkdtempSync(path.join(os.tmpdir(), "lc-dash-ws-"));
+  const staleRepo = path.join(wsDir, "legacy-checkout");
+  const apiRepo = path.join(wsDir, "api-service");
+  fs.mkdirSync(staleRepo, { recursive: true });
+  fs.mkdirSync(apiRepo, { recursive: true });
+
+  // Initialize git repo with backdated first & last commit (>30 days old, idle >14 days)
+  const oldEnv = {
+    ...process.env,
+    GIT_AUTHOR_DATE: "2025-01-10T12:00:00Z",
+    GIT_COMMITTER_DATE: "2025-01-10T12:00:00Z",
+    GIT_AUTHOR_NAME: "LoopCraft Test",
+    GIT_AUTHOR_EMAIL: "test@loopcraft.local",
+    GIT_COMMITTER_NAME: "LoopCraft Test",
+    GIT_COMMITTER_EMAIL: "test@loopcraft.local"
+  };
+  spawnSync("git", ["init", "-q"], { cwd: staleRepo });
+  fs.writeFileSync(path.join(staleRepo, "README.md"), "# Legacy Checkout\n", "utf8");
+  spawnSync("git", ["add", "README.md"], { cwd: staleRepo });
+  spawnSync("git", ["commit", "-q", "-m", "chore: initial commit"], { cwd: staleRepo, env: oldEnv });
+
+  spawnSync("git", ["init", "-q"], { cwd: apiRepo });
+  fs.writeFileSync(path.join(apiRepo, "server.mjs"), "console.log('ok');\n", "utf8");
+  spawnSync("git", ["add", "server.mjs"], { cwd: apiRepo });
+  spawnSync("git", ["commit", "-q", "-m", "feat: api scaffold"], { cwd: apiRepo });
+
+  const prevHome = process.env.HOME;
+  process.env.HOME = fakeHome;
+  const srv = createControlPlaneServer({ defaultCwd: wsDir });
+  await new Promise(resolve => srv.listen(0, "127.0.0.1", resolve));
+  const baseUrl = `http://127.0.0.1:${srv.address().port}`;
+
+  try {
+    // Install/bind multi-repo workspace so GET / renders app mode (not installer)
+    const instRes = await fetch(`${baseUrl}/api/install/run`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        targetPath: wsDir,
+        enclave: "commerce",
+        archetype: "fullstack",
+        work_mode: "solo",
+        profile: "autonomous",
+        skipSkillInstall: true
+      })
+    });
+    assert.equal(instRes.status, 200);
+    await instRes.text();
+
+    // 1. Default landing HTML serves Overview Dashboard active & Board in top nav (and keeps no <header class="topbar)
+    const homeHtml = await (await fetch(`${baseUrl}/`)).text();
+    assert.match(homeHtml, /id="view-dashboard" class="view active"/);
+    assert.doesNotMatch(homeHtml, /id="view-board" class="view active"/);
+    assert.match(homeHtml, /class="mc-topnav/);
+    assert.doesNotMatch(homeHtml, /<header class="topbar/);
+    assert.match(homeHtml, /data-top-view="dashboard"[^>]*>\s*<span>Overview<\/span>/);
+    assert.match(homeHtml, /data-top-view="board"[^>]*>\s*<span>Board<\/span>/);
+    for (const cardId of ["mc-card-tokens", "mc-card-flow", "mc-card-sessions", "mc-card-stalled", "mc-card-intake"]) {
+      assert.ok(homeHtml.includes(cardId), `Dashboard HTML must contain #${cardId}`);
+    }
+
+    // 2. Smart Intake (POST /api/intake) parses NL prompt -> priority, type, repo, harness & creates ticket
+    const intakeRes = await fetch(`${baseUrl}/api/intake`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        text: "Urgent fix Stripe webhook timeout in api-service using claude",
+        enclave: "commerce"
+      })
+    });
+    assert.equal(intakeRes.status, 201);
+    const intakeJson = await intakeRes.json();
+    assert.equal(intakeJson.ok, true);
+    assert.equal(intakeJson.ticket.priority, "P1");
+    assert.equal(intakeJson.ticket.type, "bug");
+    assert.equal(intakeJson.ticket.harness, "claude");
+    assert.ok(intakeJson.ticket.repos.includes("api-service"));
+    assert.equal(intakeJson.ticket.stage, "ready");
+
+    // Create a Backlog ticket and mark the P1 ticket Done to test completion rate & history.jsonl
+    const tkBacklog = await (await fetch(`${baseUrl}/api/tickets`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ enclave: "commerce", title: "Add metrics export", column: "backlog" })
+    })).json();
+    assert.equal(tkBacklog.ok, true);
+
+    const patchDone = await fetch(`${baseUrl}/api/tickets/${encodeURIComponent(intakeJson.ticket.id)}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ enclave: "commerce", column: "complete", skipDistill: true })
+    });
+    assert.equal(patchDone.status, 200);
+
+    // 3. Telemetry across harnesses (antigravity, claude, gemini, codex) & Session CV 1-click Promote
+    for (const [harness, tIn, tOut, tSav] of [
+      ["antigravity", 12000, 3000, 4000],
+      ["claude", 20000, 5000, 6000],
+      ["gemini", 15000, 2500, 5000],
+      ["codex", 8000, 2000, 1500]
+    ]) {
+      const evRes = await fetch(`${baseUrl}/api/telemetry/event`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          harness,
+          enclave: "commerce",
+          repo: "api-service",
+          tokens_in: tIn,
+          tokens_out: tOut,
+          tokens_saved: tSav,
+          files: harness === "claude" ? ["src/webhooks/stripe.mjs", "src/retry.mjs"] : ["README.md"],
+          summary: `Session work via ${harness}`
+        })
+      });
+      assert.equal(evRes.status, 201);
+    }
+
+    const dashBeforePromote = await (await fetch(`${baseUrl}/api/dashboard?enclave=commerce&refresh=1`)).json();
+    assert.equal(dashBeforePromote.board_flow.done, 1);
+    assert.equal(dashBeforePromote.board_flow.backlog, 1);
+    assert.equal(dashBeforePromote.board_flow.completion_rate, 50);
+    assert.ok(dashBeforePromote.tokens_spend.total_tokens >= 67500);
+    assert.ok(dashBeforePromote.tokens_spend.estimated_spend_usd > 0);
+    assert.ok(dashBeforePromote.tokens_spend.estimated_savings_usd > 0);
+    assert.equal(dashBeforePromote.tokens_spend.by_harness.length, 4);
+    for (const hKey of ["antigravity", "claude", "gemini", "codex"]) {
+      const row = dashBeforePromote.tokens_spend.by_harness.find(h => h.id === hKey);
+      assert.ok(row && row.total_tokens > 0, `Harness ${hKey} should have recorded tokens`);
+    }
+
+    // Verify stalled-project nudge detected backdated legacy-checkout repo
+    const stalled = dashBeforePromote.stalled_projects.find(p => p.repo === "legacy-checkout");
+    assert.ok(stalled, "Stalled-project detector must surface backdated unshipped repo 'legacy-checkout'");
+    assert.ok(stalled.age_days >= 14);
+    assert.ok(stalled.days_since_last_commit >= 7);
+
+    // 1-click closing ticket from stalled-project nudge
+    const nudgeRes = await fetch(`${baseUrl}/api/nudges/create-ticket`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        enclave: "commerce",
+        repo: stalled.repo,
+        title: stalled.suggested_ticket_title,
+        reason: stalled.reason
+      })
+    });
+    assert.equal(nudgeRes.status, 201);
+    const nudgeJson = await nudgeRes.json();
+    assert.ok(nudgeJson.ticket.repos.includes("legacy-checkout"));
+
+    // Promote Claude session from Session CV feed -> creates ticket & becomes idempotent on repeat
+    const claudeSess = dashBeforePromote.sessions.find(s => s.harness === "claude");
+    assert.ok(claudeSess);
+    assert.equal(claudeSess.suggest_ticket, true);
+    const promRes = await fetch(`${baseUrl}/api/sessions/${encodeURIComponent(claudeSess.id)}/promote`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{}"
+    });
+    assert.equal(promRes.status, 201);
+    const promJson = await promRes.json();
+    assert.equal(promJson.already_promoted, false);
+    assert.match(promJson.ticket.description, /src\/webhooks\/stripe\.mjs/);
+
+    const promAgain = await fetch(`${baseUrl}/api/sessions/${encodeURIComponent(claudeSess.id)}/promote`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{}"
+    });
+    assert.equal(promAgain.status, 200);
+    assert.equal((await promAgain.json()).already_promoted, true);
+
+    // Verify enclave completion history recorded into history.jsonl and exposed via /api/state
+    const stEnd = await (await fetch(`${baseUrl}/api/state?enclave=commerce`)).json();
+    assert.ok(stEnd.dashboard);
+    assert.ok(Array.isArray(stEnd.brain.history));
+    assert.ok(stEnd.brain.history.some(h => h.event === "ticket_completed" && h.ticket_id === intakeJson.ticket.id));
+    assert.ok(stEnd.brain.history.some(h => h.event === "session_promoted" && h.session_id === claudeSess.id));
+
+    // Verify CLI intake & telemetry summary commands in isolated fakeHome
+    const cliIntake = spawnSync("node", [CLI, "intake", "Polish onboarding UI copy", "--enclave", "commerce", "--json"], {
+      cwd: wsDir,
+      env: { ...process.env, HOME: fakeHome },
+      encoding: "utf8"
+    });
+    assert.equal(cliIntake.status, 0, cliIntake.stderr);
+    const cliIntakeOut = JSON.parse(cliIntake.stdout);
+    assert.match(cliIntakeOut.ticket.title, /Polish onboarding UI copy/);
+  } finally {
+    srv.close();
+    process.env.HOME = prevHome;
+    fs.rmSync(fakeHome, { recursive: true, force: true });
+    fs.rmSync(wsDir, { recursive: true, force: true });
+  }
+});

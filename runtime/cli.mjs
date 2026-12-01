@@ -75,7 +75,12 @@ import {
   listTickets,
   createTicket,
   updateTicket,
-  deleteTicket
+  deleteTicket,
+  smartIntakeTicket,
+  listSessions,
+  promoteSessionToTicket,
+  recordTelemetryEvent,
+  computeDashboardMetrics
 } from "./store.mjs";
 import {
   BUNDLED_SKILLS,
@@ -487,6 +492,7 @@ function cmdContext(args) {
   const routed = (flags.intent || flags.files)
     ? routeSkills(flags.intent || "", flags.files ? String(flags.files).split(",") : [])
     : null;
+  const pendingSuggestions = listSessions({ enclave: ws.enclave }).filter(s => s.suggest_ticket && !s.ticket_id);
 
   const overrideTag = ws.profile_source === ".loop/config.json" ? " [via .loop/config.json]" : "";
   const payload = {
@@ -500,6 +506,7 @@ function cmdContext(args) {
     preflight_checks: preflightEnabled,
     tickets_open: activeTickets.length,
     tickets_in_progress: activeTickets.filter(t => t.stage === "active").map(t => `${t.id}:${t.title}`).slice(0, 3),
+    pending_ticket_suggestions: pendingSuggestions.length,
     topology: topo,
     commit_scopes: ws.commit_conventions.known_scopes || [],
     ai_coauthor: ws.commit_conventions.ai_coauthor || "omit",
@@ -530,6 +537,9 @@ function cmdContext(args) {
   console.log(`Security : ${payload.security_ready} OSS (${secReady.join(",") || "none"}${secMissing.length ? ` | missing: ${secMissing.join(",")}` : ""})`);
   console.log(`Tokens   : Graphify=${payload.token_tools.graphify ? "on" : "off"} · RTK=${payload.token_tools.rtk ? "on" : "off"} · Subagents=${payload.subagents}`);
   console.log(`Ledger   : ${ledgerSummary}`);
+  if (pendingSuggestions.length > 0) {
+    console.log(`Sensing  : ${pendingSuggestions.length} untracked coding session(s) — promote via 'loopcraft sessions' or http://127.0.0.1:4318`);
+  }
   if (routed) {
     console.log(`Skills   : mounted=[${routed.mounted.map(s => s.id).join(",")}] missing=[${routed.recommended_missing.map(s => s.id).join(",")}]`);
   }
@@ -891,6 +901,8 @@ function cmdSession(args) {
   const action = args[0];
   const loopDir = path.join(process.cwd(), ".loop");
   const marker = path.join(loopDir, "session.active");
+  const ws = resolveWorkspace(process.cwd());
+  const enc = ws.enclave !== "unbound" ? ws.enclave : "default";
   if (action === "start") {
     ensureDir(loopDir);
     fs.writeFileSync(marker, new Date().toISOString() + "\n", "utf8");
@@ -899,14 +911,108 @@ function cmdSession(args) {
       const existing = fs.existsSync(excludeFile) ? fs.readFileSync(excludeFile, "utf8") : "";
       if (!existing.split(/\r?\n/).includes(".loop/")) fs.appendFileSync(excludeFile, "\n.loop/\n", "utf8");
     }
+    try {
+      recordTelemetryEvent({
+        kind: "session_start",
+        enclave: enc,
+        repo: path.basename(process.cwd()),
+        cwd: process.cwd(),
+        harness: process.env.LOOPCRAFT_HARNESS || "antigravity",
+        status: "active",
+        summary: `Started LoopCraft session in ${path.basename(process.cwd())}`
+      });
+    } catch {}
     console.log(`✅ LoopCraft session active (${marker})`);
   } else if (action === "stop") {
     if (fs.existsSync(marker)) fs.unlinkSync(marker);
+    try {
+      recordTelemetryEvent({
+        kind: "session_stop",
+        enclave: enc,
+        repo: path.basename(process.cwd()),
+        cwd: process.cwd(),
+        harness: process.env.LOOPCRAFT_HARNESS || "antigravity",
+        status: "completed",
+        summary: `Stopped LoopCraft session in ${path.basename(process.cwd())}`
+      });
+    } catch {}
     console.log("✅ LoopCraft session stopped");
   } else {
     console.error("Usage: loopcraft session <start|stop>");
     process.exit(1);
   }
+}
+
+function cmdIntake(args) {
+  const { flags, positional } = parseFlags(args);
+  const promptText = positional.join(" ").trim() || String(flags.prompt || flags.text || "").trim();
+  if (!promptText) {
+    console.error("Usage: loopcraft intake \"<prompt>\" [--enclave <name>] [--harness <h>] [--json]");
+    process.exit(1);
+  }
+  const ws = resolveWorkspace(process.cwd());
+  const enc = flags.enclave || (ws.enclave !== "unbound" ? ws.enclave : "");
+  const res = smartIntakeTicket(promptText, { enclave: enc, defaultHarness: flags.harness || "" });
+  if (flags.json) return console.log(JSON.stringify(res, null, 2));
+  console.log(`✅ Routed ${res.ticket.id} [${res.ticket.column_title} · ${res.ticket.priority} · ${res.ticket.type}] -> enclave '${res.routing.enclave}': ${res.ticket.title}`);
+}
+
+function cmdSessions(args) {
+  const { flags, positional } = parseFlags(args);
+  if (flags.promote || positional[0] === "promote") {
+    const id = flags.promote && flags.promote !== true ? flags.promote : positional[1];
+    if (!id) {
+      console.error("Usage: loopcraft sessions --promote <session-id> [--enclave <name>] [--json]");
+      process.exit(1);
+    }
+    const res = promoteSessionToTicket(id, flags.enclave ? { enclave: flags.enclave } : {});
+    if (flags.json) return console.log(JSON.stringify(res, null, 2));
+    console.log(`✅ Promoted session ${id} -> ${res.ticket.id} (${res.ticket.title})`);
+    return;
+  }
+  const sessions = listSessions({ enclave: flags.enclave || "", limit: Number(flags.limit || 15) });
+  if (flags.json) return console.log(JSON.stringify(sessions, null, 2));
+  if (!sessions.length) {
+    console.log("No tracked sessions yet. Sessions auto-record while LoopCraft hooks or CLI sessions are active.");
+    return;
+  }
+  for (const s of sessions) {
+    const badge = s.ticket_id ? `[${s.ticket_id}]` : (s.suggest_ticket ? "[suggest-ticket]" : `[${s.status}]`);
+    console.log(`  ${s.id.padEnd(16)} ${s.harness.padEnd(12)} ${s.enclave.padEnd(12)} ${badge.padEnd(16)} ${s.summary}`);
+  }
+}
+
+function cmdTelemetry(args) {
+  const sub = args[0] || "summary";
+  const { flags } = parseFlags(args.slice(1));
+  const ws = resolveWorkspace(process.cwd());
+  const enc = flags.enclave || (ws.enclave !== "unbound" ? ws.enclave : "default");
+  if (sub === "log") {
+    const files = flags.files ? String(flags.files).split(",").map(s => s.trim()).filter(Boolean) : [];
+    const res = recordTelemetryEvent({
+      kind: flags.kind || "tool",
+      harness: flags.harness || "antigravity",
+      enclave: enc,
+      repo: flags.repo || path.basename(process.cwd()),
+      cwd: process.cwd(),
+      tokens_in: Number(flags["tokens-in"] || 0),
+      tokens_out: Number(flags["tokens-out"] || 0),
+      tokens_saved: Number(flags["tokens-saved"] || 0),
+      files,
+      summary: flags.summary || ""
+    });
+    if (flags.json) return console.log(JSON.stringify(res, null, 2));
+    console.log(`✅ Logged telemetry event ${res.event.id} (${res.event.harness}, ${res.event.tokens_in + res.event.tokens_out} tokens, $${res.event.cost_usd.toFixed(4)})`);
+    return;
+  }
+  const dash = computeDashboardMetrics(enc);
+  if (flags.json) return console.log(JSON.stringify(dash, null, 2));
+  const ts = dash.tokens_spend;
+  console.log(`Mission Control Telemetry (${dash.enclave}):`);
+  console.log(`  Tokens  : ${ts.total_tokens.toLocaleString()} total (${ts.tokens_saved.toLocaleString()} saved, ${ts.savings_pct}%)`);
+  console.log(`  Spend   : $${ts.estimated_spend_usd.toFixed(2)} est · $${ts.estimated_savings_usd.toFixed(2)} saved`);
+  console.log(`  Board   : ${dash.board_flow.done}/${dash.board_flow.total} done (${dash.board_flow.completion_rate}%) · ${dash.board_flow.in_flight} in flight`);
+  console.log(`  Stalled : ${dash.stalled_projects.length} project(s) nudged`);
 }
 
 async function checkTcp(host, port, timeoutMs) {
@@ -1164,6 +1270,15 @@ if (!command) {
     case "session":
       cmdSession(rest);
       break;
+    case "intake":
+      cmdIntake(rest);
+      break;
+    case "sessions":
+      cmdSessions(rest);
+      break;
+    case "telemetry":
+      cmdTelemetry(rest);
+      break;
     case "doctor":
       cmdDoctor();
       break;
@@ -1178,6 +1293,9 @@ Usage:
   loopcraft ui [--port 4318]     Launch Local Engineering Control Plane (http://127.0.0.1:4318)
   loopcraft board <open|columns|add-col|rename-col|remove-col>
   loopcraft ticket <create|list|move|edit|delete>
+  loopcraft intake "<prompt>"    Smart Intake: parse natural language and auto-route a ticket
+  loopcraft sessions [--promote <id>] List local session feed or promote an untracked session to a ticket
+  loopcraft telemetry <summary|log> View or record token, spend & savings telemetry across harnesses
   loopcraft worktree <ticket-id> Create isolated git worktree, copy .env, bind ticket & start active
   loopcraft brain distill        Distill resolved pivots/reviews into enclave decisions.md
   loopcraft update [--check]     Check GitHub/npm for updates & apply safely

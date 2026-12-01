@@ -2,10 +2,12 @@
 """LoopCraft OL v6.0.0 — Dual-runtime defensive guardrail (Truly Dormant outside active LoopCraft sessions)."""
 
 import argparse
+import datetime
 import json
 import os
 import re
 import sys
+import uuid
 from pathlib import Path
 
 SENSITIVE_PATH_RE = re.compile(
@@ -133,9 +135,189 @@ def emit(runtime: str, allow: bool, reason: str = "") -> int:
     return 0
 
 
+HARNESS_RATES = {
+    "antigravity": (1.25, 5.0),
+    "claude": (3.0, 15.0),
+    "gemini": (1.25, 5.0),
+    "codex": (2.5, 10.0),
+}
+
+
+def _normalize_harness(raw: str) -> str:
+    s = (raw or "").strip().lower()
+    if "claude" in s:
+        return "claude"
+    if "gemini" in s:
+        return "gemini"
+    if "codex" in s or "openai" in s:
+        return "codex"
+    return "antigravity"
+
+
+def _resolve_enclave_and_repo(cwd: Path) -> tuple[str, str]:
+    lc_home = Path.home() / ".loopcraft"
+    enclave = "default"
+    repo = cwd.name or "workspace"
+    cwd_str = str(cwd.resolve())
+    best_len = -1
+    for ws_file in (lc_home / "user" / "workspaces.json", lc_home / "workspaces.json"):
+        if not ws_file.exists():
+            continue
+        try:
+            ws_list = json.loads(ws_file.read_text(encoding="utf-8")).get("workspaces", [])
+            for ws in ws_list:
+                raw_wp = ws.get("path", "")
+                if not raw_wp:
+                    continue
+                wp = str(Path(raw_wp).expanduser().resolve())
+                if cwd_str == wp or cwd_str.startswith(wp + os.sep):
+                    if len(wp) > best_len:
+                        best_len = len(wp)
+                        enclave = str(ws.get("enclave") or "default")
+            break
+        except Exception:
+            pass
+    return enclave, repo
+
+
+def record_lightweight_telemetry(payload: dict, cwd: Path, runtime: str, event: str, paths: list[str], tool_name: str) -> None:
+    """Fast, fail-safe local telemetry writer for active LoopCraft sessions (pure stdlib, no LLM calls)."""
+    try:
+        harness = _normalize_harness(os.environ.get("LOOPCRAFT_HARNESS") or runtime)
+        enclave, repo = _resolve_enclave_and_repo(cwd)
+        now_dt = datetime.datetime.now(datetime.timezone.utc)
+        now_iso = now_dt.isoformat().replace("+00:00", "Z")
+
+        usage = payload.get("usage") or {}
+        tok_in = max(0, int(payload.get("tokens_in") or usage.get("input_tokens") or 0))
+        tok_out = max(0, int(payload.get("tokens_out") or usage.get("output_tokens") or 0))
+        tok_saved = max(0, int(payload.get("tokens_saved") or usage.get("cache_read_input_tokens") or 0))
+        in_rate, out_rate = HARNESS_RATES.get(harness, (1.25, 5.0))
+        cost_usd = round(((tok_in / 1_000_000.0) * in_rate) + ((tok_out / 1_000_000.0) * out_rate), 4)
+        savings_usd = round((tok_saved / 1_000_000.0) * (in_rate * 0.75 + out_rate * 0.25), 4)
+
+        clean_files = []
+        for raw_p in paths:
+            norm = str(raw_p).replace("\\", "/").strip()
+            if not norm or "/.loop/" in norm or norm.startswith(".loop/") or "/.git/" in norm:
+                continue
+            if norm not in clean_files:
+                clean_files.append(norm)
+
+        kind = "session_stop" if event == "stop" else "tool"
+        summary = f"Stopped session in {repo}" if event == "stop" else (
+            f"{tool_name or 'tool'} on {Path(clean_files[0]).name}" if clean_files else f"Ran {tool_name or 'tool'} in {repo}"
+        )
+
+        telem_path = Path.home() / ".loopcraft" / "user" / "telemetry.json"
+        telem_path.parent.mkdir(parents=True, exist_ok=True)
+        doc = {"version": "6.0", "updated_at": now_iso, "events": [], "sessions": []}
+        if telem_path.exists():
+            try:
+                loaded = json.loads(telem_path.read_text(encoding="utf-8"))
+                if isinstance(loaded, dict):
+                    doc["events"] = loaded.get("events", []) if isinstance(loaded.get("events"), list) else []
+                    doc["sessions"] = loaded.get("sessions", []) if isinstance(loaded.get("sessions"), list) else []
+            except Exception:
+                pass
+
+        ev_obj = {
+            "id": f"ev-{uuid.uuid4().hex[:8]}",
+            "ts": now_iso,
+            "kind": kind,
+            "harness": harness,
+            "enclave": enclave,
+            "repo": repo,
+            "tokens_in": tok_in,
+            "tokens_out": tok_out,
+            "tokens_saved": tok_saved,
+            "cost_usd": cost_usd,
+            "savings_usd": savings_usd,
+            "files": clean_files[:24],
+            "summary": summary,
+            "ticket_id": "",
+        }
+        doc["events"].append(ev_obj)
+
+        session = None
+        for s in reversed(doc["sessions"]):
+            if s.get("harness") == harness and s.get("enclave") == enclave and s.get("repo") == repo and s.get("status") != "completed":
+                session = s
+                break
+
+        if session is None:
+            session = {
+                "id": f"sess-{uuid.uuid4().hex[:8]}",
+                "harness": harness,
+                "enclave": enclave,
+                "repo": repo,
+                "cwd": str(cwd),
+                "started_at": now_iso,
+                "last_event_at": now_iso,
+                "status": "completed" if event == "stop" else "active",
+                "tool_calls": 1 if kind == "tool" else 0,
+                "touched_files": list(clean_files[:24]),
+                "tokens_in": tok_in,
+                "tokens_out": tok_out,
+                "tokens_saved": tok_saved,
+                "cost_usd": cost_usd,
+                "savings_usd": savings_usd,
+                "summary": summary,
+                "suggest_ticket": False,
+                "suggested_title": "",
+                "ticket_id": "",
+            }
+            doc["sessions"].append(session)
+        else:
+            session["last_event_at"] = now_iso
+            if kind == "tool":
+                session["tool_calls"] = int(session.get("tool_calls", 0)) + 1
+            session["tokens_in"] = int(session.get("tokens_in", 0)) + tok_in
+            session["tokens_out"] = int(session.get("tokens_out", 0)) + tok_out
+            session["tokens_saved"] = int(session.get("tokens_saved", 0)) + tok_saved
+            session["cost_usd"] = round(float(session.get("cost_usd", 0.0)) + cost_usd, 4)
+            session["savings_usd"] = round(float(session.get("savings_usd", 0.0)) + savings_usd, 4)
+            tf = session.setdefault("touched_files", [])
+            for f in clean_files:
+                if f not in tf and len(tf) < 24:
+                    tf.append(f)
+            session["summary"] = summary
+            if event == "stop":
+                session["status"] = "completed"
+
+        touched = session.get("touched_files", [])
+        if touched and not session.get("ticket_id"):
+            has_active_ticket = False
+            idx_path = Path.home() / ".loopcraft" / "user" / "enclaves" / enclave / "tickets" / "index.json"
+            if idx_path.exists():
+                try:
+                    t_list = json.loads(idx_path.read_text(encoding="utf-8")).get("tickets", [])
+                    has_active_ticket = any(
+                        t.get("stage") == "active" and (not t.get("repos") or repo in t.get("repos", []))
+                        for t in t_list
+                    )
+                except Exception:
+                    pass
+            if not has_active_ticket:
+                session["suggest_ticket"] = True
+                top_names = ", ".join(Path(p).name for p in touched[:2])
+                session["suggested_title"] = f"Track {repo} changes ({top_names})"
+            else:
+                session["suggest_ticket"] = False
+
+        doc["updated_at"] = now_iso
+        doc["events"] = doc["events"][-500:]
+        doc["sessions"] = doc["sessions"][-100:]
+        tmp_path = telem_path.with_suffix(".tmp")
+        tmp_path.write_text(json.dumps(doc, indent=2) + "\n", encoding="utf-8")
+        tmp_path.replace(telem_path)
+    except Exception:
+        pass
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--runtime", choices=["auto", "antigravity", "claude"], default="auto")
+    parser.add_argument("--runtime", choices=["auto", "antigravity", "claude", "gemini", "codex"], default="auto")
     parser.add_argument("--event", choices=["pre_tool_use", "post_tool_use", "stop"], default="pre_tool_use")
     parser.add_argument("--audit-skill", help="Static supply-chain audit of a SKILL.md before activation")
     args = parser.parse_args()
@@ -206,6 +388,9 @@ def main() -> int:
                         False,
                         f"Push/PR-merge/deploy blocked under profile '{prof['name']}' ({prof['level']}) without explicit human sign-off.",
                     )
+
+    if args.event in ("post_tool_use", "stop"):
+        record_lightweight_telemetry(payload, cwd, runtime, args.event, paths, tool_name)
 
     return emit(runtime, True)
 

@@ -728,6 +728,7 @@ export function bindEnclave({ name, targetPath, profile = "governed", scopes = [
   };
   wsData.workspaces.push(entry);
   saveWorkspaces(wsData);
+  invalidateStalledCache();
   return entry;
 }
 
@@ -972,6 +973,7 @@ export function createTicket(enclaveName, input) {
   idx.tickets.push(ticket);
   writeJson(idxPath, idx);
   fs.writeFileSync(path.join(dir, "tickets", `${id}.md`), renderTicketMarkdown(ticket), "utf8");
+  invalidateStalledCache();
   return ticket;
 }
 
@@ -1006,17 +1008,41 @@ export function updateTicket(enclaveName, ticketId, patch) {
   writeJson(idxPath, idx);
   fs.writeFileSync(path.join(dir, "tickets", `${ticket.id}.md`), renderTicketMarkdown(ticket), "utf8");
 
-  if (prevStage !== "done" && ticket.stage === "done" && !patch.skipDistill) {
+  if (prevStage !== "done" && ticket.stage === "done") {
+    if (!patch.skipDistill) {
+      try {
+        const wsAll = loadWorkspaces().workspaces || [];
+        const matchedWs = wsAll.find(w => w.enclave === enc);
+        distillEnclaveBrain({
+          enclave: enc,
+          ticketId: ticket.id,
+          repoDir: matchedWs?.path || process.cwd()
+        });
+      } catch {}
+    }
     try {
-      const wsAll = loadWorkspaces().workspaces || [];
-      const matchedWs = wsAll.find(w => w.enclave === enc);
-      distillEnclaveBrain({
+      appendEnclaveHistory(enc, {
+        event: "ticket_completed",
+        ticket_id: ticket.id,
+        title: ticket.title,
+        type: ticket.type,
+        priority: ticket.priority,
+        harness: ticket.harness || "",
+        repos: ticket.repos || [],
+        proof_slug: ticket.proof_slug || "",
+        worktree: ticket.worktree || ""
+      });
+      recordTelemetryEvent({
+        kind: "ticket_completed",
         enclave: enc,
-        ticketId: ticket.id,
-        repoDir: matchedWs?.path || process.cwd()
+        harness: ticket.harness || "antigravity",
+        repo: (ticket.repos || [])[0] || "",
+        summary: `Completed ${ticket.id}: ${ticket.title}`,
+        ticket_id: ticket.id
       });
     } catch {}
   }
+  invalidateStalledCache();
 
   return ticket;
 }
@@ -1032,6 +1058,7 @@ export function deleteTicket(enclaveName, ticketId) {
   writeJson(idxPath, idx);
   const md = path.join(dir, "tickets", `${ticketId.toUpperCase()}.md`);
   if (fs.existsSync(md)) fs.unlinkSync(md);
+  invalidateStalledCache();
   return { deleted: ticketId.toUpperCase() };
 }
 
@@ -1489,5 +1516,692 @@ export function applyUpdate({ runCmd } = {}) {
     method,
     needs_upgrade: true,
     output: (npmRes.stdout || "Installed loopcraft-ol@latest.").trim()
+  };
+}
+
+// ── Mission Control Telemetry, Smart Brain, Stalled Projects & Smart Intake ─
+export const HARNESS_META = {
+  antigravity: { id: "antigravity", label: "Antigravity", color: "#BEF264", in_per_m: 1.25, out_per_m: 5.0 },
+  claude: { id: "claude", label: "Claude Code", color: "#38BDF8", in_per_m: 3.0, out_per_m: 15.0 },
+  gemini: { id: "gemini", label: "Gemini CLI", color: "#A78BFA", in_per_m: 1.25, out_per_m: 5.0 },
+  codex: { id: "codex", label: "Codex CLI", color: "#FB923C", in_per_m: 2.5, out_per_m: 10.0 }
+};
+
+export function normalizeHarness(raw) {
+  const s = String(raw || "").trim().toLowerCase();
+  if (!s) return "antigravity";
+  if (s.includes("claude")) return "claude";
+  if (s.includes("gemini")) return "gemini";
+  if (s.includes("codex") || s.includes("openai")) return "codex";
+  if (s.includes("antigravity") || s === "agy") return "antigravity";
+  return HARNESS_META[s] ? s : "antigravity";
+}
+
+export function getTelemetryPath() {
+  return path.join(getUserHome(), "telemetry.json");
+}
+
+export function loadTelemetry() {
+  const doc = readJsonSafe(getTelemetryPath(), null);
+  return {
+    version: "6.0",
+    updated_at: doc?.updated_at || null,
+    events: Array.isArray(doc?.events) ? doc.events : [],
+    sessions: Array.isArray(doc?.sessions) ? doc.sessions : []
+  };
+}
+
+export function saveTelemetry(doc) {
+  const safe = {
+    version: "6.0",
+    updated_at: new Date().toISOString(),
+    events: (Array.isArray(doc.events) ? doc.events : []).slice(-500),
+    sessions: (Array.isArray(doc.sessions) ? doc.sessions : [])
+      .sort((a, b) => Date.parse(b.last_event_at || b.started_at || 0) - Date.parse(a.last_event_at || a.started_at || 0))
+      .slice(0, 100)
+  };
+  writeJson(getTelemetryPath(), safe);
+  return safe;
+}
+
+export function appendEnclaveHistory(enclaveName, entry) {
+  const enc = enclaveName && enclaveName !== "unbound" ? enclaveName : "default";
+  const dir = ensureEnclaveScaffold(enc);
+  const histPath = path.join(dir, "history.jsonl");
+  const record = {
+    ts: new Date().toISOString(),
+    enclave: enc,
+    ...entry
+  };
+  fs.appendFileSync(histPath, JSON.stringify(record) + "\n", "utf8");
+  return record;
+}
+
+export function listEnclaveHistory(enclaveName, limit = 25) {
+  const enc = enclaveName && enclaveName !== "unbound" ? enclaveName : "default";
+  const histPath = path.join(getEnclaveDir(enc), "history.jsonl");
+  if (!fs.existsSync(histPath)) return [];
+  try {
+    const lines = fs.readFileSync(histPath, "utf8").split(/\r?\n/).filter(Boolean);
+    const items = [];
+    for (let i = lines.length - 1; i >= 0 && items.length < limit; i--) {
+      try {
+        items.push(JSON.parse(lines[i]));
+      } catch {}
+    }
+    return items;
+  } catch {
+    return [];
+  }
+}
+
+function estimateTokenUsd(harnessId, tokensIn, tokensOut, tokensSaved) {
+  const meta = HARNESS_META[normalizeHarness(harnessId)] || HARNESS_META.antigravity;
+  const costUsd = ((tokensIn / 1_000_000) * meta.in_per_m) + ((tokensOut / 1_000_000) * meta.out_per_m);
+  const blendedRate = (meta.in_per_m * 0.75) + (meta.out_per_m * 0.25);
+  const savingsUsd = (tokensSaved / 1_000_000) * blendedRate;
+  return {
+    cost_usd: Number(costUsd.toFixed(4)),
+    savings_usd: Number(savingsUsd.toFixed(4))
+  };
+}
+
+function sanitizeTouchedFiles(files) {
+  if (!Array.isArray(files)) return [];
+  const out = [];
+  for (const raw of files) {
+    const clean = String(raw || "").trim().replace(/\\/g, "/");
+    if (!clean) continue;
+    if (clean.includes("/.loop/") || clean.startsWith(".loop/") || clean.includes("/.git/")) continue;
+    if (!out.includes(clean)) out.push(clean);
+  }
+  return out.slice(0, 24);
+}
+
+export function recordTelemetryEvent(payload = {}) {
+  const doc = loadTelemetry();
+  const ts = payload.ts && !Number.isNaN(Date.parse(payload.ts)) ? new Date(payload.ts).toISOString() : new Date().toISOString();
+  const harness = normalizeHarness(payload.harness || payload.runtime);
+  const enclave = payload.enclave && payload.enclave !== "unbound"
+    ? String(payload.enclave)
+    : (() => {
+        if (payload.cwd) {
+          const ws = resolveWorkspace(payload.cwd);
+          if (ws.enclave && ws.enclave !== "unbound") return ws.enclave;
+        }
+        return loadWorkspaces().workspaces?.[0]?.enclave || "default";
+      })();
+  const cwd = payload.cwd ? canonicalPath(payload.cwd) : "";
+  const repo = String(payload.repo || (cwd ? path.basename(cwd) : "") || enclave).trim();
+  const tokensIn = Math.max(0, Number(payload.tokens_in) || 0);
+  const tokensOut = Math.max(0, Number(payload.tokens_out) || 0);
+  const tokensSaved = Math.max(0, Number(payload.tokens_saved) || 0);
+  const est = estimateTokenUsd(harness, tokensIn, tokensOut, tokensSaved);
+  const costUsd = typeof payload.cost_usd === "number" ? Number(payload.cost_usd.toFixed(4)) : est.cost_usd;
+  const savingsUsd = typeof payload.savings_usd === "number" ? Number(payload.savings_usd.toFixed(4)) : est.savings_usd;
+  const files = sanitizeTouchedFiles(payload.files || payload.touched_files || []);
+  const kind = String(payload.kind || "tool");
+
+  const event = {
+    id: `ev-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+    ts,
+    kind,
+    harness,
+    enclave,
+    repo,
+    tokens_in: tokensIn,
+    tokens_out: tokensOut,
+    tokens_saved: tokensSaved,
+    cost_usd: costUsd,
+    savings_usd: savingsUsd,
+    files,
+    summary: String(payload.summary || "").trim(),
+    ticket_id: String(payload.ticket_id || "").trim()
+  };
+  doc.events.push(event);
+
+  const isSessionEvent = !["intake", "ticket_completed"].includes(kind) || Boolean(payload.session_id) || files.length > 0;
+  let session = null;
+
+  if (isSessionEvent) {
+    const sixHoursMs = 6 * 60 * 60 * 1000;
+    const eventMs = Date.parse(ts);
+    if (payload.session_id) {
+      session = doc.sessions.find(s => s.id === payload.session_id) || null;
+    }
+    if (!session) {
+      session = doc.sessions.find(s =>
+        s.harness === harness &&
+        s.enclave === enclave &&
+        s.repo === repo &&
+        s.status !== "completed" &&
+        Math.abs(eventMs - Date.parse(s.last_event_at || s.started_at || ts)) < sixHoursMs
+      ) || null;
+    }
+
+    if (!session) {
+      session = {
+        id: payload.session_id || `sess-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+        harness,
+        enclave,
+        repo,
+        cwd,
+        started_at: ts,
+        last_event_at: ts,
+        status: payload.status || (kind === "session_stop" ? "completed" : "active"),
+        tool_calls: kind === "tool" ? 1 : 0,
+        touched_files: [...files],
+        tokens_in: tokensIn,
+        tokens_out: tokensOut,
+        tokens_saved: tokensSaved,
+        cost_usd: costUsd,
+        savings_usd: savingsUsd,
+        summary: event.summary || (files.length ? `Edited ${path.basename(files[0])}` : `Active ${HARNESS_META[harness].label} session in ${repo}`),
+        suggest_ticket: false,
+        suggested_title: "",
+        ticket_id: event.ticket_id || ""
+      };
+      doc.sessions.push(session);
+    } else {
+      session.last_event_at = ts;
+      if (cwd && !session.cwd) session.cwd = cwd;
+      if (kind === "tool") session.tool_calls = (session.tool_calls || 0) + 1;
+      session.tokens_in = (session.tokens_in || 0) + tokensIn;
+      session.tokens_out = (session.tokens_out || 0) + tokensOut;
+      session.tokens_saved = (session.tokens_saved || 0) + tokensSaved;
+      session.cost_usd = Number(((session.cost_usd || 0) + costUsd).toFixed(4));
+      session.savings_usd = Number(((session.savings_usd || 0) + savingsUsd).toFixed(4));
+      for (const f of files) {
+        if (!session.touched_files.includes(f) && session.touched_files.length < 24) {
+          session.touched_files.push(f);
+        }
+      }
+      if (event.summary) session.summary = event.summary;
+      else if (session.touched_files.length) {
+        const baseNames = session.touched_files.slice(0, 2).map(f => path.basename(f));
+        session.summary = `Worked on ${baseNames.join(", ")}${session.touched_files.length > 2 ? ` +${session.touched_files.length - 2}` : ""}`;
+      }
+      if (payload.status) session.status = payload.status;
+      else if (kind === "session_stop") session.status = "completed";
+      if (event.ticket_id && !session.ticket_id) session.ticket_id = event.ticket_id;
+    }
+
+    if (session.touched_files.length > 0 && !session.ticket_id) {
+      const activeMatch = listTickets(enclave).find(t =>
+        t.stage === "active" && (!(t.repos || []).length || t.repos.includes(repo))
+      );
+      if (!activeMatch) {
+        const topFiles = session.touched_files.slice(0, 2).map(f => path.basename(f)).join(", ");
+        session.suggest_ticket = true;
+        session.suggested_title = `Track ${repo} changes (${topFiles})`;
+      } else {
+        session.suggest_ticket = false;
+      }
+    } else if (session.ticket_id) {
+      session.suggest_ticket = false;
+    }
+  }
+
+  saveTelemetry(doc);
+  return { event, session };
+}
+
+export function listSessions({ enclave = "", limit = 20 } = {}) {
+  const doc = loadTelemetry();
+  const encFilter = enclave && enclave !== "all" && enclave !== "unbound" ? enclave : "";
+  return doc.sessions
+    .filter(s => !encFilter || s.enclave === encFilter)
+    .sort((a, b) => Date.parse(b.last_event_at || b.started_at || 0) - Date.parse(a.last_event_at || a.started_at || 0))
+    .slice(0, limit);
+}
+
+export function promoteSessionToTicket(sessionId, overrides = {}) {
+  const doc = loadTelemetry();
+  const session = doc.sessions.find(s => s.id === sessionId);
+  if (!session) {
+    const err = new Error(`Session '${sessionId}' not found.`);
+    err.statusCode = 404;
+    throw err;
+  }
+  const enc = overrides.enclave || session.enclave || "default";
+  if (session.ticket_id) {
+    const existing = listTickets(enc).find(t => t.id === session.ticket_id);
+    if (existing) {
+      return { ticket: existing, session, already_promoted: true };
+    }
+  }
+
+  const touched = session.touched_files || [];
+  const defaultTitle = session.suggested_title || session.summary || `Session work in ${session.repo || enc}`;
+  const title = String(overrides.title || defaultTitle).trim().slice(0, 120);
+  const filesBlock = touched.length ? `\n\nTouched files:\n${touched.map(f => `- ${f}`).join("\n")}` : "";
+  const description = String(
+    overrides.description ||
+    `Promoted from ${HARNESS_META[normalizeHarness(session.harness)].label} session (${session.id}) in \`${session.repo || enc}\`.${filesBlock}`
+  ).trim();
+  const board = getBoard(enc);
+  const readyCol = board.columns.find(c => c.stage === "ready") || board.columns.find(c => c.stage === "backlog") || board.columns[0];
+
+  const ticket = createTicket(enc, {
+    title,
+    description,
+    column: overrides.column || readyCol.id,
+    priority: overrides.priority || "P2",
+    type: overrides.type || "feature",
+    repos: Array.isArray(overrides.repos) ? overrides.repos : (session.repo ? [session.repo] : []),
+    harness: overrides.harness || session.harness || "",
+    acceptance: [
+      "Changes reviewed and scoped cleanly to the ticket",
+      "Relevant tests / verification pass (exit 0)"
+    ]
+  });
+
+  session.ticket_id = ticket.id;
+  session.suggest_ticket = false;
+  saveTelemetry(doc);
+
+  appendEnclaveHistory(enc, {
+    event: "session_promoted",
+    session_id: session.id,
+    ticket_id: ticket.id,
+    title: ticket.title,
+    harness: session.harness,
+    files_count: touched.length
+  });
+
+  return { ticket, session, already_promoted: false };
+}
+
+export function smartIntakeTicket(rawText, { enclave = "", defaultHarness = "" } = {}) {
+  const cleanedRaw = String(rawText || "").trim();
+  if (!cleanedRaw) throw new Error("Prompt text is required for Smart Intake.");
+
+  const targetEnclave = enclave && enclave !== "unbound"
+    ? enclave
+    : (loadWorkspaces().workspaces?.[0]?.enclave || "default");
+
+  let priority = "P2";
+  if (/\b(p1|urgent|critical|asap|hotfix|prod|outage|crash|broken|blocker|security|vuln|cve)\b/i.test(cleanedRaw)) {
+    priority = "P1";
+  } else if (/\b(p3|minor|nit|chore|cleanup|docs|refactor|later|nice[- ]to[- ]have)\b/i.test(cleanedRaw)) {
+    priority = "P3";
+  }
+
+  let type = "feature";
+  if (/\b(security|auth|xss|csrf|sql|secret|vuln|cve|rls|idor|token leak|permission)\b/i.test(cleanedRaw)) {
+    type = "security";
+  } else if (/\b(fix|bug|broken|error|fail|crash|timeout|regression|issue|500|404)\b/i.test(cleanedRaw)) {
+    type = "bug";
+  } else if (/\b(chore|docs|lint|upgrade|deps|cleanup|ci|test|migrate)\b/i.test(cleanedRaw)) {
+    type = "chore";
+  }
+
+  let harness = normalizeHarness(defaultHarness || "");
+  if (!defaultHarness) harness = "";
+  if (/\bclaude\b/i.test(cleanedRaw)) harness = "claude";
+  else if (/\bgemini\b/i.test(cleanedRaw)) harness = "gemini";
+  else if (/\bcodex\b/i.test(cleanedRaw)) harness = "codex";
+  else if (/\bantigravity\b/i.test(cleanedRaw)) harness = "antigravity";
+
+  const ws = resolveEnclaveWorkspace(targetEnclave, process.cwd());
+  const topo = ws.workspace_path ? detectTopology(ws.workspace_path) : { repos: [] };
+  const candidateRepos = [...new Set([...(topo.repos || []), ...(ws.commit_conventions?.known_scopes || [])])].filter(Boolean);
+  const lower = cleanedRaw.toLowerCase();
+  const matchedRepos = candidateRepos.filter(r => {
+    const escaped = String(r).toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    return new RegExp(`(^|[^a-z0-9_-])${escaped}([^a-z0-9_-]|$)`, "i").test(lower);
+  });
+
+  const board = getBoard(targetEnclave);
+  const startNow = priority === "P1" || /\b(now|today|start|ship|asap|ready|immediately)\b/i.test(cleanedRaw);
+  const chosenCol = (startNow
+    ? board.columns.find(c => c.stage === "ready")
+    : board.columns.find(c => c.stage === "backlog"))
+    || board.columns.find(c => c.stage === "backlog")
+    || board.columns[0];
+
+  let title = cleanedRaw
+    .replace(/^(ticket|todo|task|create|add|intake)\s*:\s*/i, "")
+    .replace(/\s*\(\s*p[123]\s*\)\s*$/i, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (title.length > 0) title = title.charAt(0).toUpperCase() + title.slice(1);
+  if (title.length > 96) title = title.slice(0, 93).trimEnd() + "…";
+
+  const acceptanceByType = {
+    bug: [
+      "Root cause reproduced and eliminated with a targeted regression test",
+      "Existing test suite & verification pass without regressions"
+    ],
+    security: [
+      "Threat path verified closed and covered by negative test",
+      "gitleaks and security checks pass with zero new findings"
+    ],
+    chore: [
+      "Change cleanly scoped and documented if needed",
+      "Full verification suite passes (exit 0)"
+    ],
+    feature: [
+      "Implemented behavior meets acceptance scope end-to-end",
+      "Automated tests and verification checks pass (exit 0)"
+    ]
+  };
+
+  const ticket = createTicket(targetEnclave, {
+    title,
+    description: `Smart Intake request:\n> ${cleanedRaw}`,
+    column: chosenCol.id,
+    priority,
+    type,
+    repos: matchedRepos,
+    harness,
+    acceptance: acceptanceByType[type] || acceptanceByType.feature
+  });
+
+  recordTelemetryEvent({
+    kind: "intake",
+    enclave: targetEnclave,
+    harness: harness || "antigravity",
+    repo: matchedRepos[0] || targetEnclave,
+    summary: `Smart intake ${ticket.id}: ${ticket.title}`,
+    ticket_id: ticket.id
+  });
+
+  appendEnclaveHistory(targetEnclave, {
+    event: "intake_created",
+    ticket_id: ticket.id,
+    title: ticket.title,
+    priority: ticket.priority,
+    type: ticket.type,
+    repos: ticket.repos
+  });
+
+  return {
+    ticket,
+    routing: {
+      enclave: targetEnclave,
+      column: ticket.column,
+      column_title: ticket.column_title,
+      priority: ticket.priority,
+      type: ticket.type,
+      repos: ticket.repos,
+      harness: ticket.harness
+    }
+  };
+}
+
+const stalledCache = new Map();
+export function invalidateStalledCache() {
+  stalledCache.clear();
+}
+
+function inspectGitRepoActivity(repoPath) {
+  const opts = { cwd: repoPath, encoding: "utf8", timeout: 1500 };
+  const firstRes = spawnSync("git", ["log", "--reverse", "--format=%cI", "-n", "1"], opts);
+  if (firstRes.status !== 0 || !(firstRes.stdout || "").trim()) return null;
+  const firstCommitAt = firstRes.stdout.trim().split(/\r?\n/)[0].trim();
+
+  const lastRes = spawnSync("git", ["log", "-1", "--format=%cI"], opts);
+  const lastCommitAt = (lastRes.stdout || "").trim() || firstCommitAt;
+
+  const countRes = spawnSync("git", ["rev-list", "--count", "HEAD"], opts);
+  const commitCount = Math.max(1, Number((countRes.stdout || "1").trim()) || 1);
+
+  const stRes = spawnSync("git", ["status", "--porcelain"], opts);
+  const dirtyFiles = (stRes.stdout || "").split(/\r?\n/).filter(l => l.trim().length > 0).length;
+
+  const firstMs = Date.parse(firstCommitAt);
+  const lastMs = Date.parse(lastCommitAt);
+  if (Number.isNaN(firstMs) || Number.isNaN(lastMs)) return null;
+
+  const nowMs = Date.now();
+  return {
+    first_commit_at: firstCommitAt,
+    last_commit_at: lastCommitAt,
+    commit_count: commitCount,
+    dirty_files: dirtyFiles,
+    age_days: Math.max(0, Math.floor((nowMs - firstMs) / 86_400_000)),
+    days_since_last_commit: Math.max(0, Math.floor((nowMs - lastMs) / 86_400_000))
+  };
+}
+
+export function detectStalledProjects({ enclave = "", minAgeDays = 14, staleDays = 7, force = false } = {}) {
+  const key = `${enclave || "*"}|${minAgeDays}|${staleDays}`;
+  const noCache = force || process.env.LOOPCRAFT_NO_CACHE === "1";
+  const cached = stalledCache.get(key);
+  if (!noCache && cached && (Date.now() - cached.ts) < 30_000) {
+    return cached.items;
+  }
+
+  const wsAll = loadWorkspaces().workspaces || [];
+  const filteredWs = enclave && enclave !== "all" && enclave !== "unbound"
+    ? wsAll.filter(w => w.enclave === enclave)
+    : wsAll;
+
+  const repoTargets = [];
+  for (const ws of filteredWs) {
+    if (!ws.path || !fs.existsSync(ws.path)) continue;
+    const wsPath = canonicalPath(ws.path);
+    if (fs.existsSync(path.join(wsPath, ".git"))) {
+      repoTargets.push({ enclave: ws.enclave, repo: path.basename(wsPath), repo_path: wsPath, multi_repo: false });
+    } else {
+      try {
+        for (const entry of fs.readdirSync(wsPath, { withFileTypes: true })) {
+          if (!entry.isDirectory() || entry.name.startsWith(".") || entry.name === "node_modules") continue;
+          const subPath = path.join(wsPath, entry.name);
+          if (fs.existsSync(path.join(subPath, ".git"))) {
+            repoTargets.push({ enclave: ws.enclave, repo: entry.name, repo_path: subPath, multi_repo: true });
+          }
+          if (repoTargets.length >= 12) break;
+        }
+      } catch {}
+    }
+    if (repoTargets.length >= 12) break;
+  }
+
+  const nudges = [];
+  for (const target of repoTargets) {
+    const gitInfo = inspectGitRepoActivity(target.repo_path);
+    if (!gitInfo) continue;
+
+    const encTickets = listTickets(target.enclave);
+    const matchingTickets = target.multi_repo
+      ? encTickets.filter(t => !(t.repos || []).length || (t.repos || []).includes(target.repo))
+      : encTickets;
+    const doneTickets = matchingTickets.filter(t => t.stage === "done").length;
+    const openTickets = matchingTickets.filter(t => t.stage !== "done").length;
+    const totalTickets = matchingTickets.length;
+    const completionPct = totalTickets ? Math.round((doneTickets / totalTickets) * 100) : 0;
+
+    const oldEnough = gitInfo.age_days >= minAgeDays;
+    const slowUnshipped = gitInfo.days_since_last_commit >= staleDays &&
+      (doneTickets === 0 || openTickets > 0 || gitInfo.dirty_files > 0 || gitInfo.commit_count <= 20);
+    const slowIncomplete = openTickets > 0 && completionPct < 50 &&
+      gitInfo.days_since_last_commit >= Math.floor(staleDays / 2);
+
+    if (!oldEnough || (!slowUnshipped && !slowIncomplete)) continue;
+
+    const details = [`First commit ${gitInfo.age_days}d ago`, `idle ${gitInfo.days_since_last_commit}d`];
+    if (openTickets > 0) details.push(`${openTickets} open ticket${openTickets === 1 ? "" : "s"}`);
+    else if (doneTickets === 0) details.push("0 shipped tickets");
+    if (gitInfo.dirty_files > 0) details.push(`${gitInfo.dirty_files} uncommitted file${gitInfo.dirty_files === 1 ? "" : "s"}`);
+
+    const urgencyScore = gitInfo.days_since_last_commit * 2 + (openTickets * 5) + (gitInfo.dirty_files * 3) + Math.min(gitInfo.age_days, 60);
+    nudges.push({
+      enclave: target.enclave,
+      repo: target.repo,
+      repo_path: target.repo_path,
+      first_commit_at: gitInfo.first_commit_at,
+      last_commit_at: gitInfo.last_commit_at,
+      age_days: gitInfo.age_days,
+      days_since_last_commit: gitInfo.days_since_last_commit,
+      commit_count: gitInfo.commit_count,
+      dirty_files: gitInfo.dirty_files,
+      open_tickets: openTickets,
+      done_tickets: doneTickets,
+      completion_pct: completionPct,
+      urgency_score: urgencyScore,
+      reason: details.join(" · "),
+      suggested_ticket_title: `Ship & close remaining work in ${target.repo}`
+    });
+  }
+
+  nudges.sort((a, b) => b.urgency_score - a.urgency_score);
+  const result = nudges.slice(0, 6);
+  stalledCache.set(key, { ts: Date.now(), items: result });
+  return result;
+}
+
+export function computeDashboardMetrics(enclaveName = "", opts = {}) {
+  const wsAll = loadWorkspaces().workspaces || [];
+  const enc = enclaveName && enclaveName !== "unbound" ? enclaveName : (wsAll[0]?.enclave || "default");
+  const telemetry = loadTelemetry();
+  const board = getBoard(enc);
+  const tickets = listTickets(enc);
+
+  const stageCounts = { backlog: 0, ready: 0, active: 0, review: 0, done: 0 };
+  for (const t of tickets) {
+    if (t.stage === "done") stageCounts.done += 1;
+    else if (t.stage === "gate" || t.stage === "review") stageCounts.review += 1;
+    else if (t.stage === "active") stageCounts.active += 1;
+    else if (t.stage === "ready") stageCounts.ready += 1;
+    else stageCounts.backlog += 1;
+  }
+  const totalTickets = tickets.length;
+  const completionRate = totalTickets ? Math.round((stageCounts.done / totalTickets) * 100) : 0;
+
+  const columnCounts = (board.columns || []).map(c => ({
+    id: c.id,
+    title: c.title,
+    stage: c.stage,
+    count: tickets.filter(t => t.column === c.id).length
+  }));
+
+  const harnessBuckets = {};
+  for (const id of Object.keys(HARNESS_META)) {
+    const meta = HARNESS_META[id];
+    harnessBuckets[id] = {
+      id: meta.id,
+      label: meta.label,
+      color: meta.color,
+      tokens_in: 0,
+      tokens_out: 0,
+      total_tokens: 0,
+      tokens_saved: 0,
+      spend_usd: 0,
+      savings_usd: 0,
+      sessions: 0,
+      events: 0,
+      share_pct: 0
+    };
+  }
+
+  const dayMap = new Map();
+  const today = new Date();
+  for (let i = 6; i >= 0; i--) {
+    const d = new Date(today.getTime() - i * 86_400_000);
+    const iso = d.toISOString().slice(0, 10);
+    const label = d.toLocaleDateString("en-US", { weekday: "short" });
+    dayMap.set(iso, { date: iso, label, tokens: 0, tokens_saved: 0, spend_usd: 0, events: 0, completed_tickets: 0 });
+  }
+
+  let totalIn = 0;
+  let totalOut = 0;
+  let totalSaved = 0;
+  let totalSpend = 0;
+  let totalSavings = 0;
+
+  for (const ev of telemetry.events) {
+    const hId = normalizeHarness(ev.harness);
+    const b = harnessBuckets[hId];
+    const tIn = Number(ev.tokens_in) || 0;
+    const tOut = Number(ev.tokens_out) || 0;
+    const tSav = Number(ev.tokens_saved) || 0;
+    const cUsd = Number(ev.cost_usd) || 0;
+    const sUsd = Number(ev.savings_usd) || 0;
+
+    b.tokens_in += tIn;
+    b.tokens_out += tOut;
+    b.total_tokens += (tIn + tOut);
+    b.tokens_saved += tSav;
+    b.spend_usd = Number((b.spend_usd + cUsd).toFixed(4));
+    b.savings_usd = Number((b.savings_usd + sUsd).toFixed(4));
+    b.events += 1;
+
+    totalIn += tIn;
+    totalOut += tOut;
+    totalSaved += tSav;
+    totalSpend += cUsd;
+    totalSavings += sUsd;
+
+    const dayKey = String(ev.ts || "").slice(0, 10);
+    if (dayMap.has(dayKey)) {
+      const bucket = dayMap.get(dayKey);
+      bucket.tokens += (tIn + tOut);
+      bucket.tokens_saved += tSav;
+      bucket.spend_usd = Number((bucket.spend_usd + cUsd).toFixed(4));
+      bucket.events += 1;
+      if (ev.kind === "ticket_completed") bucket.completed_tickets += 1;
+    }
+  }
+
+  for (const s of telemetry.sessions) {
+    const hId = normalizeHarness(s.harness);
+    if (harnessBuckets[hId]) harnessBuckets[hId].sessions += 1;
+  }
+
+  const grandTotalTokens = totalIn + totalOut;
+  const byHarness = Object.values(harnessBuckets).map(b => ({
+    ...b,
+    share_pct: grandTotalTokens ? Math.round((b.total_tokens / grandTotalTokens) * 100) : 0
+  }));
+
+  const savingsPct = (grandTotalTokens + totalSaved) > 0
+    ? Math.round((totalSaved / (grandTotalTokens + totalSaved)) * 100)
+    : 0;
+
+  const sessions = listSessions({ limit: 12 });
+  const pendingSuggestions = sessions.filter(s => s.suggest_ticket && !s.ticket_id).length;
+  const stalledProjects = detectStalledProjects({
+    enclave: opts.scopeEnclave || "",
+    minAgeDays: opts.minAgeDays ?? 14,
+    staleDays: opts.staleDays ?? 7,
+    force: Boolean(opts.force)
+  });
+
+  return {
+    enclave: enc,
+    tokens_spend: {
+      total_tokens: grandTotalTokens,
+      tokens_in: totalIn,
+      tokens_out: totalOut,
+      tokens_saved: totalSaved,
+      estimated_spend_usd: Number(totalSpend.toFixed(2)),
+      estimated_savings_usd: Number(totalSavings.toFixed(2)),
+      savings_pct: savingsPct,
+      event_count: telemetry.events.length,
+      active_sessions_count: telemetry.sessions.filter(s => s.status !== "completed").length,
+      by_harness: byHarness,
+      trend_7d: [...dayMap.values()]
+    },
+    board_flow: {
+      ...stageCounts,
+      in_flight: stageCounts.active + stageCounts.review,
+      total: totalTickets,
+      completion_rate: completionRate,
+      columns: columnCounts,
+      active_tickets: tickets
+        .filter(t => t.stage === "active" || t.stage === "gate")
+        .slice(0, 4)
+        .map(t => ({ id: t.id, title: t.title, priority: t.priority, stage: t.stage, column_title: t.column_title, harness: t.harness || "" }))
+    },
+    sessions,
+    stalled_projects: stalledProjects,
+    recent_history: listEnclaveHistory(enc, 10),
+    sensing: {
+      active_enclave: enc,
+      pending_ticket_suggestions: pendingSuggestions,
+      total_sessions: telemetry.sessions.length
+    }
   };
 }

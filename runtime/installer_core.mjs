@@ -202,13 +202,24 @@ export function registerHooksSafely() {
   claudeCfg.hooks = claudeCfg.hooks || {};
   claudeCfg.hooks.PreToolUse = claudeCfg.hooks.PreToolUse || [];
   const claudeCmd = `python3 "${guardPath}" --runtime claude --event pre_tool_use`;
+  const claudePostCmd = `python3 "${guardPath}" --runtime claude --event post_tool_use`;
+  let claudeChanged = false;
   if (!JSON.stringify(claudeCfg.hooks.PreToolUse).includes("guardrail.py")) {
     claudeCfg.hooks.PreToolUse.push({
       matcher: "Bash|Edit|Write|MultiEdit|Read",
       hooks: [{ type: "command", command: claudeCmd, timeout: 30, onFailure: "block" }]
     });
-    writeJson(claudeSettingsPath, claudeCfg);
+    claudeChanged = true;
   }
+  claudeCfg.hooks.PostToolUse = claudeCfg.hooks.PostToolUse || [];
+  if (!JSON.stringify(claudeCfg.hooks.PostToolUse).includes("guardrail.py")) {
+    claudeCfg.hooks.PostToolUse.push({
+      matcher: "Edit|Write|MultiEdit|Bash",
+      hooks: [{ type: "command", command: claudePostCmd, timeout: 5 }]
+    });
+    claudeChanged = true;
+  }
+  if (claudeChanged) writeJson(claudeSettingsPath, claudeCfg);
 
   const agyHooksPath = path.join(h, ".gemini", "config", "hooks.json");
   ensureDir(path.dirname(agyHooksPath));
@@ -223,6 +234,14 @@ export function registerHooksSafely() {
           command: `python3 "${guardPath}" --runtime antigravity --event pre_tool_use`,
           timeout: 30
         }]
+      }],
+      PostToolUse: [{
+        matcher: "*",
+        hooks: [{
+          type: "command",
+          command: `python3 "${guardPath}" --runtime antigravity --event post_tool_use`,
+          timeout: 5
+        }]
       }]
     };
     writeJson(agyHooksPath, agyCfg);
@@ -235,11 +254,17 @@ export function removeHooksCleanly() {
   if (fs.existsSync(claudeSettingsPath)) {
     try {
       const cfg = JSON.parse(fs.readFileSync(claudeSettingsPath, "utf8"));
-      if (cfg.hooks && Array.isArray(cfg.hooks.PreToolUse)) {
-        cfg.hooks.PreToolUse = cfg.hooks.PreToolUse.filter(e => !JSON.stringify(e).includes("guardrail.py"));
-        if (cfg.hooks.PreToolUse.length === 0) delete cfg.hooks.PreToolUse;
+      if (cfg.hooks) {
+        let changed = false;
+        for (const hookEv of ["PreToolUse", "PostToolUse"]) {
+          if (Array.isArray(cfg.hooks[hookEv])) {
+            cfg.hooks[hookEv] = cfg.hooks[hookEv].filter(e => !JSON.stringify(e).includes("guardrail.py"));
+            if (cfg.hooks[hookEv].length === 0) delete cfg.hooks[hookEv];
+            changed = true;
+          }
+        }
         if (Object.keys(cfg.hooks).length === 0) delete cfg.hooks;
-        writeJson(claudeSettingsPath, cfg);
+        if (changed) writeJson(claudeSettingsPath, cfg);
       }
     } catch {}
   }
