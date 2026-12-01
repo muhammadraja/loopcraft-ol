@@ -25,7 +25,18 @@
       </div>
 
       <nav class="sidebar-nav" role="tablist">
-        <button class="nav-item active" type="button" data-view="board" data-tooltip="Kanban Board" onclick="switchView('board', this)">
+        <button class="nav-item active" type="button" data-view="dashboard" data-tooltip="Overview Dashboard" onclick="switchView('dashboard', this)">
+          <span class="nav-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24">
+              <rect x="3" y="3" width="8" height="8" rx="1.8"></rect>
+              <rect x="13" y="3" width="8" height="5" rx="1.8"></rect>
+              <rect x="13" y="10" width="8" height="11" rx="1.8"></rect>
+              <rect x="3" y="13" width="8" height="8" rx="1.8"></rect>
+            </svg>
+          </span>
+          <span class="nav-label">Overview</span>
+        </button>
+        <button class="nav-item" type="button" data-view="board" data-tooltip="Kanban Board" onclick="switchView('board', this)">
           <span class="nav-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24">
               <rect x="3" y="4" width="18" height="16" rx="2.5"></rect>
@@ -33,7 +44,7 @@
               <line x1="15" y1="4" x2="15" y2="20"></line>
             </svg>
           </span>
-          <span class="nav-label">Kanban Board</span>
+          <span class="nav-label">Board</span>
         </button>
         <button class="nav-item" type="button" data-view="onboarding" data-tooltip="Guided Setup" onclick="switchView('onboarding', this)">
           <span class="nav-icon" aria-hidden="true">
@@ -139,8 +150,119 @@
     </div>
 
     <main class="main">
+      <!-- Top View Switcher (Overview default, Board one click away) -->
+      <nav class="mc-topnav glass" aria-label="Mission Control navigation">
+        <div class="mc-topnav-tabs">
+          <button class="mc-tab active" type="button" data-top-view="dashboard" onclick="switchView('dashboard')">
+            <span>Overview</span>
+          </button>
+          <button class="mc-tab" type="button" data-top-view="board" onclick="switchView('board')">
+            <span>Board</span>
+            <span id="top-board-count" class="mc-tab-badge">0</span>
+          </button>
+          <button class="mc-tab" type="button" data-top-view="skills" onclick="switchView('skills')">
+            <span>Skills</span>
+          </button>
+          <button class="mc-tab" type="button" data-top-view="brain" onclick="switchView('brain')">
+            <span>Enclave Brain</span>
+          </button>
+          <button class="mc-tab" type="button" data-top-view="onboarding" onclick="switchView('onboarding')">
+            <span>Setup</span>
+          </button>
+        </div>
+        <div class="mc-topnav-right">
+          <span id="top-sensing-pill" class="pill secondary" style="display:none"></span>
+          <button class="btn primary" type="button" style="padding:6px 12px;font-size:.8rem" onclick="openTicketModal()">+ Quick Ticket</button>
+        </div>
+      </nav>
+
+      <!-- 0. MISSION CONTROL DASHBOARD (DEFAULT HOME) -->
+      <section id="view-dashboard" class="view active">
+        <div class="board-head">
+          <div>
+            <div class="section-title" id="mc-title">Mission Control</div>
+            <div class="muted" id="mc-sub">Cross-harness telemetry, flow velocity, session sensing &amp; smart intake</div>
+          </div>
+          <div class="controls">
+            <button class="btn" type="button" onclick="refreshState(true)">↻ Refresh Sensing</button>
+            <button class="btn primary" type="button" onclick="switchView('board')">Open Board →</button>
+          </div>
+        </div>
+
+        <!-- Card 5: Quick Command / Smart Intake -->
+        <div id="mc-card-intake" class="mc-hero-card glass">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+            <div>
+              <div class="tid">QUICK COMMAND · SMART INTAKE</div>
+              <div class="muted">Describe work in natural language — auto-infers priority, type, target repo &amp; board lane.</div>
+            </div>
+            <span class="pill accent" id="intake-enclave-badge">default</span>
+          </div>
+          <div class="mc-intake-row">
+            <input id="smart-intake-input" placeholder="e.g., Fix Stripe webhook retry timeout in platform (P1) using claude" onkeydown="if(event.key==='Enter')submitSmartIntake()" />
+            <button id="smart-intake-btn" class="btn primary" type="button" onclick="submitSmartIntake()">Auto-Route &amp; Create</button>
+          </div>
+          <div class="mc-chip-row">
+            <button class="mc-prompt-chip" type="button" onclick="fillIntakePrompt('Fix auth token expiry regression on login (P1)')">Fix auth token expiry (P1)</button>
+            <button class="mc-prompt-chip" type="button" onclick="fillIntakePrompt('Security audit on webhook signature validation using claude')">Security audit on webhooks</button>
+            <button class="mc-prompt-chip" type="button" onclick="fillIntakePrompt('Add keyboard shortcuts help overlay to dashboard')">Add keyboard shortcuts overlay</button>
+          </div>
+          <div id="smart-intake-result" style="display:none;margin-top:10px"></div>
+        </div>
+
+        <div class="mc-grid">
+          <!-- Card 1: Tokens, Velocity & Spend -->
+          <div id="mc-card-tokens" class="mc-card glass mc-span-7">
+            <div class="mc-card-head">
+              <div>
+                <div class="tid">TOKENS, VELOCITY &amp; SPEND</div>
+                <h3 class="mc-card-title">Cross-Harness Usage &amp; Savings</h3>
+              </div>
+              <span id="mc-tokens-badge" class="pill secondary">Live telemetry</span>
+            </div>
+            <div id="mc-tokens-body"></div>
+          </div>
+
+          <!-- Card 2: Completion & Board Flow -->
+          <div id="mc-card-flow" class="mc-card glass mc-span-5">
+            <div class="mc-card-head">
+              <div>
+                <div class="tid">COMPLETION &amp; BOARD FLOW</div>
+                <h3 class="mc-card-title">Delivery Pipeline</h3>
+              </div>
+              <button class="btn" type="button" style="padding:5px 10px;font-size:.78rem" onclick="switchView('board')">Board →</button>
+            </div>
+            <div id="mc-flow-body"></div>
+          </div>
+
+          <!-- Card 3: Session CV Feed -->
+          <div id="mc-card-sessions" class="mc-card glass mc-span-7">
+            <div class="mc-card-head">
+              <div>
+                <div class="tid">SESSION CV FEED · SMART SENSING</div>
+                <h3 class="mc-card-title">Recent IDE / CLI Sessions</h3>
+              </div>
+              <span id="mc-sessions-badge" class="pill accent">0 untracked</span>
+            </div>
+            <div id="mc-sessions-body"></div>
+          </div>
+
+          <!-- Card 4: Stalled-Project "Let's Get This Done" Nudge -->
+          <div id="mc-card-stalled" class="mc-card glass mc-span-5">
+            <div class="mc-card-head">
+              <div>
+                <div class="tid">MOMENTUM CHECK</div>
+                <h3 class="mc-card-title">Let's Get This Done</h3>
+              </div>
+              <span id="mc-stalled-badge" class="pill secondary">0 stalled</span>
+            </div>
+            <div id="mc-stalled-body"></div>
+          </div>
+        </div>
+      </section>
+
       <!-- 1. KANBAN BOARD VIEW -->
-      <section id="view-board" class="view active">
+      <section id="view-board" class="view">
         <div class="board-head">
           <div>
             <div class="section-title" id="board-title">Enclave Board</div>
@@ -333,6 +455,10 @@
             <div class="field"><label>conventions.md</label><textarea id="brain-conventions" rows="5" style="font-family:var(--font-mono);font-size:.8rem"></textarea></div>
           </div>
         </div>
+        <div class="panel-box glass" style="margin-top:4px">
+          <h3>Completion &amp; Enclave History (history.jsonl)</h3>
+          <div id="brain-history" class="mc-feed-list" style="max-height:220px"></div>
+        </div>
       </section>
     </main>
 
@@ -453,6 +579,8 @@ const PROFILE_LEVELS = { observer: 'L0', governed: 'L1', patrol: 'L2', autonomou
 
 // Extend Command Palette with App-level actions
 COMMANDS.unshift(
+  { label: 'Go to Overview (Mission Control Dashboard)', run: () => { closeModal('cmd-modal'); switchView('dashboard'); } },
+  { label: 'Go to Kanban Board', run: () => { closeModal('cmd-modal'); switchView('board'); } },
   { label: 'New Ticket', run: () => { closeModal('cmd-modal'); openTicketModal(); } },
   { label: 'Toggle Sidebar (⌘\\)', run: () => { closeModal('cmd-modal'); toggleSidebar(); } },
   { label: 'Open Guided Workspace & Persona Setup', run: () => { closeModal('cmd-modal'); switchView('onboarding'); } },
@@ -504,11 +632,17 @@ document.addEventListener('keydown', e => {
 });
 
 function switchView(id, btn) {
+  const safeId = document.getElementById('view-' + id) ? id : 'dashboard';
   document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
   document.querySelectorAll('.sidebar-nav .nav-item').forEach(b => b.classList.remove('active'));
-  document.getElementById('view-' + id).classList.add('active');
-  if (btn) btn.classList.add('active');
-  else document.querySelector(`.sidebar-nav [data-view="${id}"]`)?.classList.add('active');
+  document.querySelectorAll('.mc-topnav .mc-tab').forEach(b => b.classList.remove('active'));
+  document.getElementById('view-' + safeId)?.classList.add('active');
+  if (btn && btn.classList.contains('nav-item')) btn.classList.add('active');
+  else document.querySelector(`.sidebar-nav [data-view="${safeId}"]`)?.classList.add('active');
+  document.querySelector(`.mc-topnav [data-top-view="${safeId}"]`)?.classList.add('active');
+  if (window.location.hash !== '#' + safeId && (safeId !== 'dashboard' || window.location.hash)) {
+    try { history.replaceState(null, '', safeId === 'dashboard' ? window.location.pathname : '#' + safeId); } catch {}
+  }
   if (window.innerWidth <= 860) closeMobileSidebar();
 }
 
@@ -519,9 +653,15 @@ function goWizardStep(step) {
   });
 }
 
-async function refreshState() {
-  const q = CURRENT_ENCLAVE ? `?enclave=${encodeURIComponent(CURRENT_ENCLAVE)}` : '';
+async function refreshState(forceDash = false) {
+  const params = new URLSearchParams();
+  if (CURRENT_ENCLAVE) params.set('enclave', CURRENT_ENCLAVE);
+  const q = params.toString() ? `?${params.toString()}` : '';
   STATE = await api('/api/state' + q);
+  if (forceDash) {
+    const dq = new URLSearchParams({ enclave: STATE.active_enclave, refresh: '1' });
+    STATE.dashboard = await api('/api/dashboard?' + dq.toString());
+  }
   CURRENT_ENCLAVE = STATE.active_enclave;
   localStorage.setItem('loopcraft-enclave', CURRENT_ENCLAVE);
   SELECTED_ARCHETYPE = STATE.persona?.active?.archetype || 'fullstack';
@@ -543,10 +683,303 @@ function renderAll() {
   const enclaves = new Set(['default', ...(STATE.workspaces || []).map(w => w.enclave), CURRENT_ENCLAVE]);
   sel.innerHTML = [...enclaves].map(e => `<option value="${e}" ${e === CURRENT_ENCLAVE ? 'selected' : ''}>Enclave: ${e}</option>`).join('');
 
+  renderDashboard();
   renderBoard();
   renderOnboarding();
   renderSkills();
   renderBrain();
+}
+
+function formatNumCompact(n) {
+  const num = Number(n) || 0;
+  if (num >= 1_000_000) return (num / 1_000_000).toFixed(2).replace(/\.00$/, '') + 'M';
+  if (num >= 1_000) return (num / 1_000).toFixed(1).replace(/\.0$/, '') + 'K';
+  return String(num);
+}
+
+function formatRelTime(iso) {
+  if (!iso) return 'just now';
+  const diffSec = Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / 1000));
+  if (diffSec < 60) return `${diffSec}s ago`;
+  if (diffSec < 3600) return `${Math.floor(diffSec / 60)}m ago`;
+  if (diffSec < 86400) return `${Math.floor(diffSec / 3600)}h ago`;
+  return `${Math.floor(diffSec / 86400)}d ago`;
+}
+
+function renderDashboard() {
+  const dash = STATE?.dashboard;
+  if (!dash) return;
+  const ts = dash.tokens_spend || {};
+  const bf = dash.board_flow || {};
+  const sessions = dash.sessions || [];
+  const stalled = dash.stalled_projects || [];
+
+  document.getElementById('mc-title').textContent = `Mission Control — ${CURRENT_ENCLAVE}`;
+  document.getElementById('mc-sub').textContent = `${STATE.persona?.active?.title || 'Operator'} · ${STATE.workspace.profile} (${STATE.workspace.level}) · Cross-harness telemetry & smart brain`;
+  document.getElementById('intake-enclave-badge').textContent = `enclave: ${CURRENT_ENCLAVE}`;
+
+  const openCount = Math.max(0, (bf.total || 0) - (bf.done || 0));
+  const topBoardBadge = document.getElementById('top-board-count');
+  if (topBoardBadge) topBoardBadge.textContent = String(openCount);
+
+  const sensingPill = document.getElementById('top-sensing-pill');
+  const pendingCount = dash.sensing?.pending_ticket_suggestions || 0;
+  if (sensingPill) {
+    if (pendingCount > 0) {
+      sensingPill.style.display = 'inline-flex';
+      sensingPill.textContent = `${pendingCount} untracked session${pendingCount === 1 ? '' : 's'}`;
+    } else {
+      sensingPill.style.display = 'none';
+    }
+  }
+
+  // 1. Tokens, Velocity & Spend
+  const maxTrend = Math.max(1, ...(ts.trend_7d || []).map(d => (d.tokens || 0) + (d.tokens_saved || 0)));
+  const barsSvg = (ts.trend_7d || []).map((d, idx) => {
+    const x = 14 + idx * 38;
+    const tokH = Math.max(d.tokens > 0 ? 4 : 1, Math.round((d.tokens / maxTrend) * 44));
+    const savH = Math.max(d.tokens_saved > 0 ? 3 : 0, Math.round((d.tokens_saved / maxTrend) * 44));
+    return `
+      <g>
+        <rect x="${x}" y="${50 - tokH}" width="16" height="${tokH}" rx="4" fill="var(--accent-2)" opacity="0.88"></rect>
+        <rect x="${x + 17}" y="${50 - savH}" width="8" height="${savH}" rx="3" fill="var(--accent)" opacity="0.92"></rect>
+        <text x="${x + 12}" y="64" text-anchor="middle" font-size="8.5" fill="var(--muted)" font-family="var(--font-mono)">${escapeHtml(d.label || '')}</text>
+      </g>
+    `;
+  }).join('');
+
+  document.getElementById('mc-tokens-badge').textContent = `${ts.event_count || 0} events · ${ts.active_sessions_count || 0} active`;
+  const harnessRows = (ts.by_harness || []).map(h => `
+    <div class="mc-harness-row">
+      <div style="display:flex;align-items:center;gap:7px;min-width:0">
+        <span style="width:8px;height:8px;border-radius:99px;background:${escapeAttr(h.color || '#BEF264')};flex-shrink:0"></span>
+        <strong style="font-size:.82rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escapeHtml(h.label)}</strong>
+      </div>
+      <div class="mc-bar-track" title="${h.total_tokens.toLocaleString()} tokens">
+        <div class="mc-bar-fill" style="width:${h.total_tokens ? Math.max(4, h.share_pct) : 0}%;background:${escapeAttr(h.color || '#BEF264')}"></div>
+      </div>
+      <div style="font-family:var(--font-mono);font-size:.73rem;color:var(--text-soft);white-space:nowrap;text-align:right">
+        ${formatNumCompact(h.total_tokens)} · $${(h.spend_usd || 0).toFixed(2)}
+      </div>
+    </div>
+  `).join('');
+
+  document.getElementById('mc-tokens-body').innerHTML = `
+    <div class="mc-kpis">
+      <div class="mc-kpi">
+        <div class="mc-kpi-label">Total Tokens</div>
+        <div class="mc-kpi-val">${formatNumCompact(ts.total_tokens || 0)}</div>
+        <div class="mc-kpi-sub">${formatNumCompact(ts.tokens_in || 0)} in · ${formatNumCompact(ts.tokens_out || 0)} out</div>
+      </div>
+      <div class="mc-kpi">
+        <div class="mc-kpi-label">Est. Spend</div>
+        <div class="mc-kpi-val">$${Number(ts.estimated_spend_usd || 0).toFixed(2)}</div>
+        <div class="mc-kpi-sub">across 4 harnesses</div>
+      </div>
+      <div class="mc-kpi">
+        <div class="mc-kpi-label">Savings</div>
+        <div class="mc-kpi-val" style="color:var(--accent-text, var(--accent))">$${Number(ts.estimated_savings_usd || 0).toFixed(2)}</div>
+        <div class="mc-kpi-sub">${formatNumCompact(ts.tokens_saved || 0)} saved (${ts.savings_pct || 0}%)</div>
+      </div>
+    </div>
+    <div style="padding:8px 10px;border-radius:12px;background:var(--glass-input);border:1px solid var(--rim)">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
+        <span class="muted" style="font-size:.73rem">7-Day Token Velocity (Blue) &amp; Savings (Lime)</span>
+      </div>
+      <svg viewBox="0 0 280 70" style="width:100%;height:74px;display:block" role="img" aria-label="7-day token velocity chart">${barsSvg}</svg>
+    </div>
+    <div class="mc-harness-list">${harnessRows}</div>
+    ${!(ts.event_count > 0) ? '<div class="muted" style="font-size:.76rem">No token events recorded yet — active LoopCraft hooks &amp; sessions log usage automatically, or run <code>loopcraft telemetry log</code>.</div>' : ''}
+  `;
+
+  // 2. Completion & Board Flow
+  const tot = Math.max(1, bf.total || 0);
+  const segs = [
+    { key: 'backlog', label: 'Backlog', count: bf.backlog || 0, color: '#64748B' },
+    { key: 'ready', label: 'Ready', count: bf.ready || 0, color: '#94A3B8' },
+    { key: 'active', label: 'In Progress', count: bf.active || 0, color: '#38BDF8' },
+    { key: 'review', label: 'In Review', count: bf.review || 0, color: '#FACC15' },
+    { key: 'done', label: 'Done', count: bf.done || 0, color: '#BEF264' }
+  ];
+  const barSegs = bf.total
+    ? segs.filter(s => s.count > 0).map(s => `<div class="mc-flow-seg" title="${s.label}: ${s.count}" style="width:${(s.count / tot) * 100}%;background:${s.color}"></div>`).join('')
+    : '<div class="mc-flow-seg" style="width:100%;background:var(--glass-3)"></div>';
+
+  const activeChips = (bf.active_tickets || []).length
+    ? (bf.active_tickets || []).map(t => `
+      <div class="mc-feed-item" style="cursor:pointer" onclick="openTicketDetail('${escapeAttr(t.id)}')">
+        <div class="mc-feed-main">
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+            <span class="tid">${t.stage === 'active' ? '<span class="pulse-dot"></span>' : ''}${escapeHtml(t.id)}</span>
+            <span class="tag">${escapeHtml(t.column_title)}</span>
+            <span class="tag prio-${escapeAttr(t.priority)}">${escapeHtml(t.priority)}</span>
+          </div>
+          <div style="font-weight:600;font-size:.84rem;margin-top:3px">${escapeHtml(t.title)}</div>
+        </div>
+      </div>
+    `).join('')
+    : '<div class="muted" style="font-size:.78rem">No tickets currently in progress or review. Use Smart Intake above or move a backlog ticket.</div>';
+
+  document.getElementById('mc-flow-body').innerHTML = `
+    <div style="display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap">
+      <div>
+        <div style="font-family:var(--font-display);font-size:2rem;font-weight:700;line-height:1">${bf.completion_rate || 0}%</div>
+        <div class="muted">${bf.done || 0} of ${bf.total || 0} tickets completed</div>
+      </div>
+      <span class="pill accent">${bf.in_flight || 0} in flight</span>
+    </div>
+    <div class="mc-flow-bar">${barSegs}</div>
+    <div class="mc-kpis">
+      <div class="mc-kpi" style="cursor:pointer" onclick="switchView('board')"><div class="mc-kpi-label">Backlog</div><div class="mc-kpi-val">${(bf.backlog || 0) + (bf.ready || 0)}</div><div class="mc-kpi-sub">${bf.ready || 0} ready</div></div>
+      <div class="mc-kpi" style="cursor:pointer" onclick="switchView('board')"><div class="mc-kpi-label">In Progress</div><div class="mc-kpi-val" style="color:var(--accent-2)">${bf.active || 0}</div></div>
+      <div class="mc-kpi" style="cursor:pointer" onclick="switchView('board')"><div class="mc-kpi-label">Review</div><div class="mc-kpi-val" style="color:var(--warn)">${bf.review || 0}</div></div>
+      <div class="mc-kpi" style="cursor:pointer" onclick="switchView('board')"><div class="mc-kpi-label">Done</div><div class="mc-kpi-val" style="color:var(--accent-text, var(--accent))">${bf.done || 0}</div></div>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:6px">${activeChips}</div>
+  `;
+
+  // 3. Session CV Feed
+  document.getElementById('mc-sessions-badge').textContent = `${pendingCount} untracked`;
+  document.getElementById('mc-sessions-body').innerHTML = sessions.length
+    ? `<div class="mc-feed-list">${sessions.map(s => `
+      <div class="mc-feed-item">
+        <div class="mc-feed-main">
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+            <span class="pill accent">${escapeHtml(s.harness)}</span>
+            <span class="pill secondary">${escapeHtml(s.repo || s.enclave)}</span>
+            <span class="muted" style="font-size:.73rem">${escapeHtml(formatRelTime(s.last_event_at))} · ${s.tool_calls || 0} tools</span>
+            ${s.suggest_ticket && !s.ticket_id ? '<span class="pill" style="border-color:var(--warn-border);color:var(--warn)">Untracked changes</span>' : ''}
+          </div>
+          <div style="font-weight:600;font-size:.86rem;margin-top:4px">${escapeHtml(s.summary || 'Coding session')}</div>
+          ${(s.touched_files || []).length ? `<div class="mc-files">${s.touched_files.slice(0, 4).map(f => `<span class="mc-file-chip" title="${escapeHtml(f)}">${escapeHtml(f)}</span>`).join('')}${s.touched_files.length > 4 ? `<span class="mc-file-chip">+${s.touched_files.length - 4} more</span>` : ''}</div>` : ''}
+        </div>
+        <div style="display:flex;align-items:center;gap:6px;flex-shrink:0">
+          ${s.ticket_id
+            ? `<button class="btn" style="padding:5px 10px;font-size:.76rem" onclick="openTicketDetail('${escapeAttr(s.ticket_id)}')">✓ ${escapeHtml(s.ticket_id)}</button>`
+            : `<button class="btn primary" style="padding:5px 10px;font-size:.76rem" onclick="promoteSession('${escapeAttr(s.id)}', this)">Promote to Ticket</button>`}
+        </div>
+      </div>
+    `).join('')}</div>`
+    : '<div class="muted">No local IDE/CLI sessions logged yet. Start work with <code>loopcraft session start</code> or active LoopCraft hooks to populate your live Session CV feed.</div>';
+
+  // 4. Stalled-Project "Let's Get This Done" Nudge
+  document.getElementById('mc-stalled-badge').textContent = `${stalled.length} stalled`;
+  document.getElementById('mc-stalled-body').innerHTML = stalled.length
+    ? `<div class="mc-feed-list">${stalled.map((p, idx) => `
+      <div class="mc-feed-item">
+        <div class="mc-feed-main">
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+            <strong>${escapeHtml(p.repo)}</strong>
+            <span class="pill secondary">${escapeHtml(p.enclave)}</span>
+            <span class="tag prio-P1">idle ${p.days_since_last_commit}d</span>
+          </div>
+          <div class="muted" style="font-size:.77rem;margin-top:3px">${escapeHtml(p.reason)}</div>
+        </div>
+        <button class="btn primary" style="padding:5px 10px;font-size:.76rem;flex-shrink:0" onclick="createNudgeTicket(${idx}, this)">Create Closing Ticket</button>
+      </div>
+    `).join('')}</div>`
+    : '<div class="muted">All bound projects look healthy — no older repositories with stalled or unshipped momentum detected.</div>';
+}
+
+function fillIntakePrompt(text) {
+  const inp = document.getElementById('smart-intake-input');
+  if (!inp) return;
+  inp.value = text;
+  inp.focus();
+}
+
+async function submitSmartIntake() {
+  const inp = document.getElementById('smart-intake-input');
+  const btn = document.getElementById('smart-intake-btn');
+  const box = document.getElementById('smart-intake-result');
+  const text = (inp?.value || '').trim();
+  if (!text) return toast('Enter a task prompt first');
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span> Routing…';
+  try {
+    const res = await api('/api/intake', {
+      method: 'POST',
+      body: JSON.stringify({ text, enclave: CURRENT_ENCLAVE })
+    });
+    const t = res.ticket;
+    inp.value = '';
+    if (box) {
+      box.style.display = 'block';
+      box.innerHTML = `
+        <div class="glass-sub" style="padding:10px 12px;border-radius:12px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+          <div>
+            <span class="pill ok">Routed ${escapeHtml(t.id)}</span>
+            <span class="pill">${escapeHtml(t.column_title)}</span>
+            <span class="tag prio-${escapeAttr(t.priority)}">${escapeHtml(t.priority)} · ${escapeHtml(t.type)}</span>
+            ${(t.repos || []).map(r => `<span class="tag">${escapeHtml(r)}</span>`).join('')}
+            <strong style="margin-left:4px">${escapeHtml(t.title)}</strong>
+          </div>
+          <div style="display:flex;gap:6px">
+            <button class="btn" style="padding:4px 9px;font-size:.76rem" onclick="copyCmd('${escapeAttr(t.id)}')">Copy /loopcraft ${escapeHtml(t.id)}</button>
+            <button class="btn primary" style="padding:4px 9px;font-size:.76rem" onclick="switchView('board')">View on Board</button>
+          </div>
+        </div>
+      `;
+    }
+    toast(`Routed ${t.id} -> ${t.column_title}`);
+    await refreshState();
+  } catch (e) {
+    toast(e.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Auto-Route & Create';
+  }
+}
+
+async function promoteSession(sessionId, btn) {
+  if (btn) {
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner"></span> Promoting…';
+  }
+  try {
+    const res = await api(`/api/sessions/${encodeURIComponent(sessionId)}/promote`, {
+      method: 'POST',
+      body: JSON.stringify({})
+    });
+    toast(res.already_promoted ? `Already linked to ${res.ticket.id}` : `Promoted session -> ${res.ticket.id}`);
+    await refreshState();
+  } catch (e) {
+    toast(e.message);
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = 'Promote to Ticket';
+    }
+  }
+}
+
+async function createNudgeTicket(idx, btn) {
+  const item = (STATE?.dashboard?.stalled_projects || [])[idx];
+  if (!item) return;
+  if (btn) {
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner"></span> Creating…';
+  }
+  try {
+    const res = await api('/api/nudges/create-ticket', {
+      method: 'POST',
+      body: JSON.stringify({
+        enclave: item.enclave,
+        repo: item.repo,
+        title: item.suggested_ticket_title,
+        reason: item.reason,
+        age_days: item.age_days,
+        days_since_last_commit: item.days_since_last_commit
+      })
+    });
+    toast(`Created closing ticket ${res.ticket.id} for ${item.repo}`);
+    await refreshState(true);
+  } catch (e) {
+    toast(e.message);
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = 'Create Closing Ticket';
+    }
+  }
 }
 
 // ── Kanban Board ────────────────────────────────────────────────────────────
@@ -1118,11 +1551,30 @@ async function removeCol(id) {
 
 function renderBrain() {
   const activeId = document.activeElement?.id || '';
-  if (activeId.startsWith('brain-')) return;
   const b = STATE.brain || {};
-  document.getElementById('brain-decisions').value = b.decisions || '';
-  document.getElementById('brain-glossary').value = b.glossary || '';
-  document.getElementById('brain-conventions').value = b.conventions || '';
+  if (!activeId.startsWith('brain-')) {
+    document.getElementById('brain-decisions').value = b.decisions || '';
+    document.getElementById('brain-glossary').value = b.glossary || '';
+    document.getElementById('brain-conventions').value = b.conventions || '';
+  }
+  const histEl = document.getElementById('brain-history');
+  if (histEl) {
+    const items = b.history || [];
+    histEl.innerHTML = items.length
+      ? items.map(h => `
+        <div class="mc-feed-item">
+          <div class="mc-feed-main">
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+              <span class="pill accent">${escapeHtml(h.event || 'event')}</span>
+              ${h.ticket_id ? `<span class="tid">${escapeHtml(h.ticket_id)}</span>` : ''}
+              <span class="muted" style="font-size:.73rem">${escapeHtml(formatRelTime(h.ts))}</span>
+            </div>
+            <div style="font-weight:600;font-size:.83rem;margin-top:3px">${escapeHtml(h.title || '')}</div>
+          </div>
+        </div>
+      `).join('')
+      : '<div class="muted">No completion or intake history recorded for this enclave yet.</div>';
+  }
 }
 async function saveBrain() {
   const btn = document.getElementById('save-brain-btn');
@@ -1199,6 +1651,11 @@ function connectEventStream() {
       SSE_REFRESH_TIMER = setTimeout(() => { refreshState().catch(() => {}); }, 120);
     });
   } catch {}
+}
+
+const initialHash = (window.location.hash || '').replace(/^#/, '');
+if (initialHash && initialHash !== 'overview' && document.getElementById('view-' + initialHash)) {
+  switchView(initialHash);
 }
 
 refreshState().then(() => {
