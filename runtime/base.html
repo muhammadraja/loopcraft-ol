@@ -315,7 +315,8 @@
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 10px; max-width: 175px;
     transition: opacity 160ms ease, max-width 220ms var(--ease-spring);
   }
-  .sidebar.collapsed .nav-label { opacity: 0; max-width: 0; padding-right: 0; pointer-events: none; }
+  .sidebar.collapsed .nav-label,
+  .sidebar.collapsed .mc-tab-badge { opacity: 0; max-width: 0; padding: 0; border-width: 0; overflow: hidden; pointer-events: none; }
 
   /* Opaque Elevated Tooltips */
   [data-tooltip]::after {
@@ -624,30 +625,13 @@
   }
   .lc-footer a:hover { color: var(--accent-text, var(--accent)); border-bottom-color: var(--accent-border); }
 
-  /* Mission Control Top Navigation & Dashboard Cards */
-  .mc-topnav {
-    display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;
-    padding: 8px 12px; border-radius: 16px; margin-bottom: 18px;
-  }
-  .mc-topnav-tabs { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
-  .mc-tab {
-    appearance: none; border: 1px solid transparent; background: transparent; color: var(--text-soft);
-    font-family: var(--font-display); font-size: 0.83rem; font-weight: 600;
-    padding: 6px 12px; border-radius: 10px; cursor: pointer;
-    display: inline-flex; align-items: center; gap: 6px;
-    transition: background .16s, color .16s, border-color .16s;
-  }
-  .mc-tab:hover { background: var(--glass-3); color: var(--text); }
-  .mc-tab.active {
-    background: var(--accent-soft); color: var(--text); border-color: var(--accent-border);
-    box-shadow: 0 0 0 1px var(--accent-glow);
-  }
+  /* Mission Control Dashboard Cards & Sidebar Badge */
   .mc-tab-badge {
+    margin-left: auto; margin-right: 10px;
     font-family: var(--font-mono); font-size: 0.68rem; font-weight: 700;
     padding: 1px 6px; border-radius: 999px; background: var(--glass-input); border: 1px solid var(--rim);
-    color: var(--text-soft);
+    color: var(--text-soft); transition: opacity 160ms ease;
   }
-  .mc-topnav-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 
   .mc-hero-card { border-radius: 18px; padding: 16px 18px; margin-bottom: 14px; }
   .mc-intake-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 8px; }

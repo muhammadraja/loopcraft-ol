@@ -233,10 +233,10 @@ function renderPage(mode) {
   const [contentRaw, scriptRaw = ""] = fragRaw.split("<!-- SCRIPT -->");
   const cleanContent = contentRaw.replace("<!-- CONTENT -->", "").trim();
   return baseHtml
-    .replace("{{BODY_CLASS}}", mode === "installer" ? "mode-installer" : "mode-app")
-    .replace("{{TOP_CONTROLS}}", "")
-    .replace("{{CONTENT}}", cleanContent)
-    .replace("{{PAGE_SCRIPT}}", scriptRaw.trim());
+    .replace("{{BODY_CLASS}}", () => (mode === "installer" ? "mode-installer" : "mode-app"))
+    .replace("{{TOP_CONTROLS}}", () => "")
+    .replace("{{CONTENT}}", () => cleanContent)
+    .replace("{{PAGE_SCRIPT}}", () => scriptRaw.trim());
 }
 
 export function createControlPlaneServer({ defaultCwd = process.cwd(), browseFolder = defaultBrowseFolder } = {}) {
