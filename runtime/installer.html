@@ -1,0 +1,462 @@
+<!-- CONTENT -->
+<div class="installer-shell">
+  <header class="installer-topbar glass">
+    <div style="display:flex;align-items:center;gap:10px">
+      <img src="/logo.svg" alt="LoopCraft" class="brand-logo" width="32" height="32" />
+      <div>
+        <div class="wordmark"><span>Loop</span><span class="craft">Craft</span><span class="dot"></span></div>
+        <div class="brand-sub">ORCHESTRATION LAYER · INSTALLER</div>
+      </div>
+    </div>
+    <div style="display:flex;align-items:center;gap:10px">
+      <div class="theme-seg" role="group" aria-label="Theme Mode" style="width:auto;min-width:190px">
+        <button data-theme-btn="dark" class="active" onclick="setThemeMode('dark')">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11Z"></path></svg>
+          <span>Dark</span>
+        </button>
+        <button data-theme-btn="light" onclick="setThemeMode('light')">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"></circle><path d="M12 3v2M12 19v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M3 12h2M19 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"></path></svg>
+          <span>Light</span>
+        </button>
+        <button data-theme-btn="system" onclick="setThemeMode('system')">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4.5" width="18" height="12" rx="2"></rect><line x1="8" y1="20" x2="16" y2="20"></line><line x1="12" y1="16.5" x2="12" y2="20"></line></svg>
+          <span>System</span>
+        </button>
+      </div>
+      <a class="btn ghost" href="/?mode=app" title="Skip to Control Plane">Open Board →</a>
+    </div>
+  </header>
+
+  <main class="installer-stage">
+    <div id="wiz-progress" class="wiz-progress">
+      <button type="button" class="wiz-chip active" data-step="1" onclick="goInstallStep(1)"><span class="num">STEP 01</span>Welcome &amp; Probe</button>
+      <button type="button" class="wiz-chip" data-step="2" onclick="goInstallStep(2)"><span class="num">STEP 02</span>Workspace</button>
+      <button type="button" class="wiz-chip" data-step="3" onclick="goInstallStep(3)"><span class="num">STEP 03</span>Persona</button>
+      <button type="button" class="wiz-chip" data-step="4" onclick="goInstallStep(4)"><span class="num">STEP 04</span>Governance</button>
+      <button type="button" class="wiz-chip" data-step="5" onclick="goInstallStep(5)"><span class="num">STEP 05</span>Skills Matrix</button>
+      <button type="button" class="wiz-chip" data-step="6" onclick="goInstallStep(6)"><span class="num">STEP 06</span>Install</button>
+    </div>
+
+    <!-- Screen 1: Welcome & Environment Probe -->
+    <section id="inst-step-1" class="panel-box glass">
+      <div class="tid" style="margin-bottom:6px">WELCOME TO LOOPCRAFT OL</div>
+      <h2 style="margin:0 0 6px;font-family:var(--font-display)">Environment &amp; Security Probe</h2>
+      <p class="muted" style="margin-top:0">Local-first orchestration &amp; governance layer for AI coding workflows. User enclaves and tickets stay isolated in <code>~/.loopcraft/user/</code>.</p>
+      <div id="probe-results" class="probe-grid">
+        <div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div>
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-top:14px">
+        <button type="button" class="btn" onclick="loadProbe()">Re-run Probe</button>
+        <button type="button" class="btn primary" onclick="goInstallStep(2)">Next: Workspace →</button>
+      </div>
+    </section>
+
+    <!-- Screen 2: Workspace & Stack Detection -->
+    <section id="inst-step-2" class="panel-box glass" style="display:none">
+      <div class="tid" style="margin-bottom:6px">STEP 02 · WORKSPACE &amp; STACK</div>
+      <h2 style="margin:0 0 6px;font-family:var(--font-display)">Select Repository or Multi-Repo</h2>
+      <p class="muted" style="margin-top:0">Choose a discovered folder below, browse natively, or paste a path. Linked git worktrees are separated automatically.</p>
+      <div id="inst-candidates" class="choice-grid"></div>
+      <div class="grid-2" style="margin-top:10px">
+        <div class="field">
+          <label>Workspace Directory Path</label>
+          <div style="display:flex;gap:8px;align-items:center">
+            <input id="inst-path" style="flex:1;min-width:0" placeholder="/Users/you/Documents/Github" oninput="debouncedInstScan(this.value)" />
+            <button type="button" id="inst-browse-btn" class="btn" onclick="browseInstFolder()">Browse Folder…</button>
+          </div>
+        </div>
+        <div class="field">
+          <label>Enclave Name (Isolated Memory &amp; Tickets)</label>
+          <input id="inst-enclave" placeholder="e.g., spaceframes or work-main" />
+        </div>
+      </div>
+      <div id="inst-scan-box" class="glass-sub" style="padding:10px 14px;border-radius:12px;margin-bottom:16px">
+        <span class="muted">Select or enter a folder to inspect repository topology &amp; stack signals.</span>
+      </div>
+      <div style="display:flex;justify-content:space-between">
+        <button type="button" class="btn" onclick="goInstallStep(1)">← Back</button>
+        <button type="button" class="btn primary" onclick="goInstallStep(3)">Next: Persona →</button>
+      </div>
+    </section>
+
+    <!-- Screen 3: Persona & Role Studio -->
+    <section id="inst-step-3" class="panel-box glass" style="display:none">
+      <div class="tid" style="margin-bottom:6px">STEP 03 · ENGINEERING PERSONA</div>
+      <h2 style="margin:0 0 6px;font-family:var(--font-display)">Who Is Installing? Pick Your Role</h2>
+      <p class="muted" style="margin-top:0">Saved in <code>~/.loopcraft/user/persona.json</code> and inherited across Claude, Gemini CLI, Antigravity, and Codex.</p>
+      <div id="inst-archetypes" class="choice-grid"></div>
+      <div class="grid-2">
+        <div class="field">
+          <label>Primary Context</label>
+          <select id="inst-mode" onchange="onInstModeChange(this.value)">
+            <option value="dayjob">Day-Job Team Repo (L1 Governed default, coauthor omit)</option>
+            <option value="solo">Personal / Greenfield Project (L3 Autopilot ready)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Role Title</label>
+          <input id="inst-role-title" value="Full-Stack Developer" />
+        </div>
+      </div>
+      <div class="field">
+        <label>1-Line Working Style &amp; Stack Note (Optional)</label>
+        <input id="inst-role-note" placeholder="e.g., Python/Django + React multi-repo, strict PR hygiene, terse replies" />
+      </div>
+      <div style="display:flex;justify-content:space-between">
+        <button type="button" class="btn" onclick="goInstallStep(2)">← Back</button>
+        <button type="button" class="btn primary" onclick="goInstallStep(4)">Next: Governance →</button>
+      </div>
+    </section>
+
+    <!-- Screen 4: Governance Posture -->
+    <section id="inst-step-4" class="panel-box glass" style="display:none">
+      <div class="tid" style="margin-bottom:6px">STEP 04 · GOVERNANCE POSTURE</div>
+      <h2 style="margin:0 0 6px;font-family:var(--font-display)">Guardrails &amp; Autonomy Profile</h2>
+      <p class="muted" style="margin-top:0">Defaults to <strong>L1: Steward (Governed)</strong> so day-job repos remain protected by human sign-off and Deletion Narratives.</p>
+      <div id="inst-profiles" class="choice-grid">
+        <div class="choice-card" data-prof="observer" onclick="pickInstProfile('observer', this)">
+          <div class="tid">L0 · SCOUT</div>
+          <strong>Strictly Read-Only</strong>
+          <div class="muted">Architecture discovery, Board critique &amp; security audits. Zero file edits.</div>
+        </div>
+        <div class="choice-card selected" data-prof="governed" onclick="pickInstProfile('governed', this)">
+          <div class="tid">L1 · STEWARD (DEFAULT)</div>
+          <strong>Governed Delivery</strong>
+          <div class="muted">Plan sign-off, Deletion Narrative, local verify + Proof Bundle. Stops before push/merge.</div>
+        </div>
+        <div class="choice-card" data-prof="patrol" onclick="pickInstProfile('patrol', this)">
+          <div class="tid">L2 · SENTINEL</div>
+          <strong>Supervised Patrol</strong>
+          <div class="muted">CI triage, regression fixes &amp; rule distillation stopping at Draft PR + Proof.</div>
+        </div>
+        <div class="choice-card" data-prof="autonomous" onclick="pickInstProfile('autonomous', this)">
+          <div class="tid">L3 · AUTOPILOT</div>
+          <strong>Full Autonomy</strong>
+          <div class="muted">Hands-off execution for solo projects after Goal Package approval.</div>
+        </div>
+      </div>
+      <input type="hidden" id="inst-profile" value="governed" />
+
+      <button type="button" class="btn ghost" onclick="toggleDisclosure('inst-adv')">+ Advanced Commit Scopes &amp; Corporate VPN Preflight</button>
+      <div id="inst-adv" class="disclosure">
+        <div class="grid-2">
+          <div class="field"><label>Allowed Commit Scopes (comma-separated)</label><input id="inst-scopes" placeholder="fin-ops,slice-ops,api" /></div>
+          <div class="field"><label>Corporate VPN / QA Health URL</label><input id="inst-vpn" placeholder="https://qa-internal.company.local/health" /></div>
+        </div>
+      </div>
+
+      <div style="display:flex;justify-content:space-between;margin-top:16px">
+        <button type="button" class="btn" onclick="goInstallStep(3)">← Back</button>
+        <button type="button" class="btn primary" onclick="goInstallStep(5)">Next: Skill Matrix →</button>
+      </div>
+    </section>
+
+    <!-- Screen 5: Selective Skill Matrix -->
+    <section id="inst-step-5" class="panel-box glass" style="display:none">
+      <div class="tid" style="margin-bottom:6px">STEP 05 · SELECTIVE SKILL MATRIX</div>
+      <h2 style="margin:0 0 6px;font-family:var(--font-display)">Curated Skills for Your Role &amp; Stack</h2>
+      <p id="inst-skills-sub" class="muted" style="margin-top:0">Core kernel &amp; defensive AppSec stay locked ON; preset + detected stack skills are pre-checked.</p>
+      <div id="inst-skills-grid" class="grid-2" style="margin:12px 0 16px"></div>
+      <div style="display:flex;justify-content:space-between">
+        <button type="button" class="btn" onclick="goInstallStep(4)">← Back</button>
+        <button type="button" class="btn primary" onclick="goInstallStep(6); runLiveInstall();">Install &amp; Compile →</button>
+      </div>
+    </section>
+
+    <!-- Screen 6: Live Installation & Compilation -->
+    <section id="inst-step-6" class="panel-box glass" style="display:none">
+      <div class="tid" style="margin-bottom:6px">STEP 06 · LIVE COMPILATION &amp; AUDIT</div>
+      <h2 id="inst-run-title" style="margin:0 0 6px;font-family:var(--font-display)">Installing LoopCraft Orchestration Layer v6.0.0…</h2>
+      <p class="muted" style="margin-top:0">Scaffolding isolated user state, auditing skills, and compiling 6 cross-runtime subagents.</p>
+      <div id="inst-stage-pills" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px"></div>
+      <pre id="inst-log" class="install-log">Preparing installation plan…</pre>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-top:16px">
+        <button type="button" id="inst-back-btn" class="btn" onclick="goInstallStep(5)">← Back</button>
+        <div style="display:flex;gap:8px">
+          <button type="button" id="inst-retry-btn" class="btn" style="display:none" onclick="runLiveInstall()">Retry Install</button>
+          <a id="inst-launch-btn" class="btn primary" href="/?mode=app" style="display:none">Launch Control Plane →</a>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<footer class="lc-footer">Developed with <span class="lc-heart" aria-label="love">♥</span> by <a href="https://github.com/muhammadraja" target="_blank" rel="noopener noreferrer">muhammadraja</a></footer>
+
+<!-- SCRIPT -->
+<script>
+let INST_STEP = 1;
+let INST_ARCHETYPE = 'fullstack';
+let INST_SIGNALS = [];
+let INST_SCAN_TIMER = null;
+let INST_RUNNING = false;
+let INST_DONE = false;
+let INST_SKILLS = [];
+
+function goInstallStep(step) {
+  INST_STEP = step;
+  [1, 2, 3, 4, 5, 6].forEach(n => {
+    document.getElementById('inst-step-' + n).style.display = n === step ? 'block' : 'none';
+    const chip = document.querySelector(`.wiz-chip[data-step="${n}"]`);
+    if (chip) {
+      chip.classList.toggle('active', n === step);
+      chip.classList.toggle('done', n < step || (n === 6 && INST_DONE));
+    }
+  });
+  if (step === 5) loadSkillPreview();
+}
+
+async function loadProbe() {
+  const box = document.getElementById('probe-results');
+  try {
+    const p = await api('/api/probe');
+    const renderRows = items => items.map(it => `
+      <div class="probe-row">
+        <span>${escapeHtml(it.name || it.id)}</span>
+        <span class="pill ${it.ok ? 'ok' : ''}">${it.ok ? escapeHtml(it.version || 'Ready') : 'Missing'}</span>
+      </div>
+    `).join('');
+    box.innerHTML = `
+      <div class="probe-card glass-sub">
+        <div class="tid">SYSTEM RUNTIMES</div>
+        ${renderRows(p.system || [])}
+      </div>
+      <div class="probe-card glass-sub">
+        <div class="tid">AI HARNESSES</div>
+        ${renderRows(p.runtimes || [])}
+      </div>
+      <div class="probe-card glass-sub">
+        <div class="tid">OSS SECURITY (${escapeHtml(p.scanners_ready || '0/4')}) &amp; TOKENS</div>
+        ${renderRows([...(p.scanners || []), ...(p.token_tools || [])])}
+      </div>
+    `;
+  } catch (e) {
+    box.innerHTML = `<div class="probe-card glass-sub muted">${escapeHtml(e.message)}</div>`;
+  }
+}
+
+async function initInstallerData() {
+  await loadProbe();
+  try {
+    const st = await api('/api/state');
+    const cands = st.candidates || [];
+    document.getElementById('inst-candidates').innerHTML = cands.length
+      ? cands.slice(0, 9).map(c => `
+        <div class="choice-card" onclick="pickInstCandidate('${escapeAttr(c.path)}', this)">
+          <div class="tid">${escapeHtml(c.topology)} · ${c.repo_count} repo(s)</div>
+          <strong>${escapeHtml(c.name)}</strong>
+          <div class="muted cand-path" style="font-family:var(--font-mono);font-size:.72rem;margin-top:3px">${escapeHtml(c.path)}</div>
+        </div>
+      `).join('')
+      : '<div class="muted">No candidate folders auto-discovered — enter or browse a folder below.</div>';
+
+    const activeWs = (st.workspaces || []).find(w => w.enclave === st.active_enclave) || (st.workspaces || [])[0];
+    if (activeWs) {
+      document.getElementById('inst-path').value = activeWs.path || '';
+      document.getElementById('inst-enclave').value = activeWs.enclave || '';
+      if (activeWs.path) runInstScan(activeWs.path);
+    }
+
+    const archetypes = st.archetypes || [];
+    INST_ARCHETYPE = st.persona?.active?.archetype || 'fullstack';
+    document.getElementById('inst-archetypes').innerHTML = archetypes.map(a => `
+      <div class="choice-card ${a.id === INST_ARCHETYPE ? 'selected' : ''}" onclick="pickInstArchetype('${escapeAttr(a.id)}', '${escapeAttr(a.label)}', this)">
+        <div class="tid">${escapeHtml(a.id.toUpperCase())}</div>
+        <strong>${escapeHtml(a.label.replace(/\s*\(.*\)$/, ''))}</strong>
+        <div class="muted">${escapeHtml(a.summary)}</div>
+      </div>
+    `).join('');
+  } catch (e) {
+    toast(e.message);
+  }
+}
+
+function pickInstCandidate(p, el) {
+  document.querySelectorAll('#inst-candidates .choice-card').forEach(c => c.classList.remove('selected'));
+  el.classList.add('selected');
+  document.getElementById('inst-path').value = p;
+  const base = p.split('/').filter(Boolean).pop() || 'project';
+  document.getElementById('inst-enclave').value = base.toLowerCase().replace(/[^a-z0-9-]+/g, '-');
+  runInstScan(p);
+}
+
+function debouncedInstScan(val) {
+  clearTimeout(INST_SCAN_TIMER);
+  INST_SCAN_TIMER = setTimeout(() => { if (val.trim().length > 2) runInstScan(val.trim()); }, 350);
+}
+
+async function runInstScan(targetPath) {
+  const box = document.getElementById('inst-scan-box');
+  box.innerHTML = '<span class="spinner"></span> <span class="muted">Scanning repository topology &amp; stack signals…</span>';
+  try {
+    const res = await api('/api/scan', { method: 'POST', body: JSON.stringify({ targetPath }) });
+    INST_SIGNALS = res.signals || [];
+    const sigs = INST_SIGNALS.map(s => `<span class="pill accent">${escapeHtml(s)}</span>`).join(' ') || '<span class="muted">generic</span>';
+    box.innerHTML = `<strong>Topology:</strong> ${escapeHtml(res.topology.kind)} (${res.topology.repos.length} repos, ${res.topology.worktrees.length} worktrees) · <strong>Stack:</strong> ${sigs}`;
+  } catch (e) {
+    box.innerHTML = `<span class="muted">${escapeHtml(e.message)}</span>`;
+  }
+}
+
+async function browseInstFolder() {
+  const btn = document.getElementById('inst-browse-btn');
+  btn.disabled = true;
+  try {
+    const res = await api('/api/browse-folder', { method: 'POST', body: '{}' });
+    if (res.canceled) return toast('Folder selection canceled');
+    if (res.unsupported || !res.ok || !res.path) return toast(res.message || res.error || 'Folder picker unavailable');
+    document.getElementById('inst-path').value = res.path;
+    const base = res.path.split('/').filter(Boolean).pop() || 'project';
+    document.getElementById('inst-enclave').value = base.toLowerCase().replace(/[^a-z0-9-]+/g, '-');
+    await runInstScan(res.path);
+  } catch (e) {
+    toast(e.message);
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+function pickInstArchetype(id, label, el) {
+  INST_ARCHETYPE = id;
+  document.querySelectorAll('#inst-archetypes .choice-card').forEach(c => c.classList.remove('selected'));
+  el.classList.add('selected');
+  document.getElementById('inst-role-title').value = label.replace(/\s*\(.*\)$/, '');
+}
+
+function onInstModeChange(mode) {
+  const prof = mode === 'solo' ? 'autonomous' : 'governed';
+  const card = document.querySelector(`#inst-profiles .choice-card[data-prof="${prof}"]`);
+  if (card) pickInstProfile(prof, card);
+}
+
+function pickInstProfile(prof, el) {
+  document.querySelectorAll('#inst-profiles .choice-card').forEach(c => c.classList.remove('selected'));
+  el.classList.add('selected');
+  document.getElementById('inst-profile').value = prof;
+}
+
+async function loadSkillPreview() {
+  const grid = document.getElementById('inst-skills-grid');
+  grid.innerHTML = '<div class="skeleton"></div><div class="skeleton"></div>';
+  try {
+    const res = await api('/api/skills/preview', {
+      method: 'POST',
+      body: JSON.stringify({ archetype: INST_ARCHETYPE, signals: INST_SIGNALS })
+    });
+    INST_SKILLS = res.skills || [];
+    document.getElementById('inst-skills-sub').textContent =
+      `Role: ${INST_ARCHETYPE} · Detected stack: [${INST_SIGNALS.join(', ') || 'none'}]`;
+    grid.innerHTML = INST_SKILLS.map(s => {
+      const locked = s.tier === 'core' || s.bundled;
+      const checked = locked || s.recommended || s.installed;
+      return `
+        <label class="skill-check-card glass-sub">
+          <input type="checkbox" data-skill-id="${escapeAttr(s.id)}" ${checked ? 'checked' : ''} ${locked ? 'disabled' : ''} />
+          <div style="min-width:0;flex:1">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:6px">
+              <strong style="font-family:var(--font-display);font-size:.88rem">${escapeHtml(s.name || s.id)}</strong>
+              <span class="pill ${locked ? 'ok' : (s.recommended ? 'accent' : '')}">${escapeHtml(locked ? 'core' : (s.installed ? 'installed' : s.tier))}</span>
+            </div>
+            <div class="muted" style="font-size:.78rem;margin:3px 0">${escapeHtml(s.note || '')}</div>
+            <span class="tag">${escapeHtml(s.reason)}</span>
+          </div>
+        </label>
+      `;
+    }).join('');
+  } catch (e) {
+    grid.innerHTML = `<div class="muted">${escapeHtml(e.message)}</div>`;
+  }
+}
+
+async function runLiveInstall() {
+  if (INST_RUNNING) return;
+  INST_RUNNING = true;
+  INST_DONE = false;
+  const logEl = document.getElementById('inst-log');
+  const pillsEl = document.getElementById('inst-stage-pills');
+  const launchBtn = document.getElementById('inst-launch-btn');
+  const retryBtn = document.getElementById('inst-retry-btn');
+  const backBtn = document.getElementById('inst-back-btn');
+
+  launchBtn.style.display = 'none';
+  retryBtn.style.display = 'none';
+  backBtn.disabled = true;
+  pillsEl.innerHTML = '<span class="pill secondary"><span class="spinner"></span> Running installer…</span>';
+  logEl.textContent = 'Starting LoopCraft OL v6.0.0 installation…\n';
+
+  const selectedSkills = [...document.querySelectorAll('#inst-skills-grid input[type="checkbox"]:checked')]
+    .map(cb => cb.getAttribute('data-skill-id'))
+    .filter(Boolean);
+
+  const payload = {
+    targetPath: document.getElementById('inst-path').value.trim(),
+    enclave: document.getElementById('inst-enclave').value.trim(),
+    archetype: INST_ARCHETYPE,
+    work_mode: document.getElementById('inst-mode').value,
+    role_title: document.getElementById('inst-role-title').value.trim(),
+    role_note: document.getElementById('inst-role-note').value.trim(),
+    profile: document.getElementById('inst-profile').value || 'governed',
+    scopes: document.getElementById('inst-scopes').value.split(',').map(x => x.trim()).filter(Boolean),
+    vpnUrl: document.getElementById('inst-vpn').value.trim(),
+    selectedSkills
+  };
+
+  try {
+    const res = await fetch('/api/install/run', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    const reader = res.body.getReader();
+    const dec = new TextDecoder();
+    let buf = '';
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, { stream: true });
+      const frames = buf.split('\n\n');
+      buf = frames.pop() || '';
+      for (const frame of frames) {
+        let evName = 'message';
+        let dataRaw = '';
+        for (const line of frame.split('\n')) {
+          if (line.startsWith('event:')) evName = line.slice(6).trim();
+          else if (line.startsWith('data:')) dataRaw += line.slice(5).trim();
+        }
+        if (!dataRaw) continue;
+        let ev = {};
+        try { ev = JSON.parse(dataRaw); } catch { continue; }
+        if (ev.message) {
+          logEl.textContent += ev.message + '\n';
+          logEl.scrollTop = logEl.scrollHeight;
+        }
+        if (evName === 'step' && ev.label) {
+          const pill = document.createElement('span');
+          pill.className = 'pill ' + (ev.status === 'ok' ? 'ok' : (ev.status === 'warn' ? '' : 'secondary'));
+          pill.textContent = ev.label;
+          pillsEl.appendChild(pill);
+        }
+        if (evName === 'complete') {
+          INST_DONE = true;
+          document.getElementById('inst-run-title').textContent = 'LoopCraft OL Ready';
+          pillsEl.innerHTML = '<span class="pill ok">Installed &amp; Verified</span>';
+          launchBtn.style.display = 'inline-flex';
+          document.querySelector('.wiz-chip[data-step="6"]')?.classList.add('done');
+        }
+        if (evName === 'error') {
+          retryBtn.style.display = 'inline-flex';
+          pillsEl.innerHTML = '<span class="pill" style="color:var(--fail)">Install Error</span>';
+        }
+      }
+    }
+  } catch (e) {
+    logEl.textContent += `\nError: ${e.message}\n`;
+    retryBtn.style.display = 'inline-flex';
+  } finally {
+    INST_RUNNING = false;
+    backBtn.disabled = false;
+  }
+}
+
+initInstallerData();
+</script>

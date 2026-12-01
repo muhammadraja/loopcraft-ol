@@ -1,0 +1,672 @@
+#!/usr/bin/env node
+/**
+ * LoopCraft Orchestration Layer (LoopCraft OL) v6.0.0 — Liquid Glassmorphic Local Control Plane (http://127.0.0.1:4318)
+ * Features:
+ *   1. Storytelling Geometric SVG Logo ("LoopCraft" — interlocking code chevrons forming an infinite forge loop)
+ *   2. Liquid Glassmorphism UI (backdrop-filter blur/saturate, specular rim highlights, drifting ambient mesh)
+ *   3. 3-Way Theme Engine: Dark (default) · Light · System (live prefers-color-scheme sync)
+ *   4. Dynamic Stepped Onboarding & Multi-Role Persona Studio (progressive disclosure, live folder stack scan)
+ *   5. Jira-Familiar + Customizable Drag-and-Drop Kanban Board, Slide-Over Ticket Drawer & Proof Viewer
+ *   6. Selective Skill Matrix with live install/audit states & ⌘K Command Palette
+ */
+
+import http from "node:http";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { spawnSync, execFile } from "node:child_process";
+import {
+  getHome,
+  getLcHome,
+  getUserHome,
+  getOsVersion,
+  isInstalled,
+  writeInstalledManifest,
+  installSkillSafely,
+  probeEnvironment,
+  distillEnclaveBrain,
+  checkForUpdates,
+  applyUpdate,
+  canonicalPath,
+  hasBin,
+  findInstalledSkillDirs,
+  getCatalog,
+  loadPersonas,
+  savePersonas,
+  getActivePersona,
+  upsertRole,
+  deleteRole,
+  scanStackSignals,
+  discoverCandidateWorkspaces,
+  computeSkillRecommendations,
+  loadWorkspaces,
+  getEnclaveDir,
+  bindEnclave,
+  resolveWorkspace,
+  resolveEnclaveWorkspace,
+  getBoard,
+  addBoardColumn,
+  renameBoardColumn,
+  removeBoardColumn,
+  listTickets,
+  createTicket,
+  updateTicket,
+  deleteTicket
+} from "./store.mjs";
+import { refreshOsRuntime } from "./installer_core.mjs";
+
+const LOOPCRAFT_LOGO_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="lc-bg" x1="6" y1="4" x2="58" y2="60" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1C202B"/>
+      <stop offset="100%" stop-color="#131720"/>
+    </linearGradient>
+    <linearGradient id="lc-loop-a" x1="12" y1="20" x2="52" y2="44" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#BEF264"/>
+      <stop offset="100%" stop-color="#86EFAC"/>
+    </linearGradient>
+    <linearGradient id="lc-loop-b" x1="52" y1="20" x2="12" y2="44" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38BDF8"/>
+      <stop offset="100%" stop-color="#60A5FA"/>
+    </linearGradient>
+  </defs>
+  <rect x="3" y="3" width="58" height="58" rx="16" fill="url(#lc-bg)" stroke="rgba(255,255,255,0.22)" stroke-width="1.5"/>
+  <!-- Left Code Chevron '<' curving into continuous upper loop (Cyber Lime) -->
+  <path d="M23 21L13 32L23 43C27.5 43 30.5 37.5 32 32C33.5 26.5 36.5 21 41 21" stroke="url(#lc-loop-a)" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Right Code Chevron '>' curving into continuous lower loop (Electric Neon Blue) -->
+  <path d="M41 43L51 32L41 21C36.5 21 33.5 26.5 32 32C30.5 37.5 27.5 43 23 43" stroke="url(#lc-loop-b)" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Central Verification Nexus Diamond (Cyber Lime + Crisp White Core) -->
+  <path d="M32 25.6L35.6 32L32 38.4L28.4 32Z" fill="#BEF264"/>
+  <path d="M32 28.8L33.8 32L32 35.2L30.2 32Z" fill="#F8FAFC"/>
+</svg>`;
+
+const LOOPCRAFT_WORDMARK_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 280 64" width="280" height="64" fill="none">
+  <defs>
+    <linearGradient id="lcw-bg" x1="6" y1="4" x2="58" y2="60" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1C202B"/>
+      <stop offset="100%" stop-color="#131720"/>
+    </linearGradient>
+    <linearGradient id="lcw-loop-a" x1="12" y1="20" x2="52" y2="44" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#BEF264"/>
+      <stop offset="100%" stop-color="#86EFAC"/>
+    </linearGradient>
+    <linearGradient id="lcw-loop-b" x1="52" y1="20" x2="12" y2="44" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38BDF8"/>
+      <stop offset="100%" stop-color="#60A5FA"/>
+    </linearGradient>
+  </defs>
+  <rect x="3" y="3" width="58" height="58" rx="16" fill="url(#lcw-bg)" stroke="rgba(255,255,255,0.22)" stroke-width="1.5"/>
+  <path d="M23 21L13 32L23 43C27.5 43 30.5 37.5 32 32C33.5 26.5 36.5 21 41 21" stroke="url(#lcw-loop-a)" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M41 43L51 32L41 21C36.5 21 33.5 26.5 32 32C30.5 37.5 27.5 43 23 43" stroke="url(#lcw-loop-b)" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M32 25.6L35.6 32L32 38.4L28.4 32Z" fill="#BEF264"/>
+  <path d="M32 28.8L33.8 32L32 35.2L30.2 32Z" fill="#F8FAFC"/>
+  <text x="78" y="43" font-family="'Space Grotesk', -apple-system, BlinkMacSystemFont, sans-serif" font-weight="700" font-size="34" letter-spacing="-1.2"><tspan fill="#F4F7FC">Loop</tspan><tspan fill="#BEF264">Craft</tspan><tspan fill="#38BDF8">.</tspan></text>
+</svg>`;
+
+function sendJson(res, status, data) {
+  const body = JSON.stringify(data, null, 2);
+  res.writeHead(status, {
+    "Content-Type": "application/json; charset=utf-8",
+    "Cache-Control": "no-store"
+  });
+  res.end(body);
+}
+
+function readBody(req) {
+  return new Promise((resolve, reject) => {
+    let raw = "";
+    req.on("data", chunk => {
+      raw += chunk;
+      if (raw.length > 2_000_000) {
+        reject(new Error("Payload too large"));
+        req.destroy();
+      }
+    });
+    req.on("end", () => {
+      if (!raw.trim()) return resolve({});
+      try {
+        resolve(JSON.parse(raw));
+      } catch {
+        reject(new Error("Invalid JSON body"));
+      }
+    });
+    req.on("error", reject);
+  });
+}
+
+function getDoctorSummary() {
+  const secBins = ["gitleaks", "opengrep", "trivy", "osv-scanner"];
+  const scanners = secBins.map(b => {
+    const ok = hasBin(b) || (b === "opengrep" && hasBin("semgrep"));
+    return { id: b, ok };
+  });
+  return {
+    scanners,
+    scanners_ready: `${scanners.filter(s => s.ok).length}/4`,
+    rtk: hasBin("rtk"),
+    graphify: hasBin("graphify") || findInstalledSkillDirs().has("graphify"),
+    node: process.version
+  };
+}
+
+async function defaultBrowseFolder() {
+  const unsupportedMsg = "Native folder dialog unavailable in this environment — paste the directory path directly.";
+
+  if (process.platform === "darwin") {
+    return new Promise(resolve => {
+      execFile(
+        "osascript",
+        ["-e", 'POSIX path of (choose folder with prompt "Select Workspace or Repository Folder")'],
+        { timeout: 120_000 },
+        (err, stdout, stderr) => {
+          if (err) {
+            const msg = `${stderr || ""} ${err.message || ""}`;
+            if (msg.includes("User canceled") || msg.includes("-128")) {
+              return resolve({ ok: false, canceled: true, path: "" });
+            }
+            if (msg.includes("-10810") || /windowserver|no user interaction|connection invalid/i.test(msg)) {
+              return resolve({ ok: false, unsupported: true, message: unsupportedMsg, path: "" });
+            }
+            return resolve({ ok: false, error: (stderr || err.message || "Folder picker failed").trim(), path: "" });
+          }
+          const picked = canonicalPath(String(stdout || "").trim());
+          resolve({ ok: Boolean(picked), path: picked });
+        }
+      );
+    });
+  }
+
+  if (process.platform === "win32") {
+    return new Promise(resolve => {
+      const ps = [
+        "Add-Type -AssemblyName System.Windows.Forms",
+        "$f = New-Object System.Windows.Forms.FolderBrowserDialog",
+        "$f.Description = 'Select Workspace or Repository Folder'",
+        "if ($f.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) { Write-Output $f.SelectedPath }"
+      ].join("; ");
+      execFile("powershell.exe", ["-NoProfile", "-STA", "-Command", ps], { timeout: 120_000 }, (err, stdout) => {
+        if (err) return resolve({ ok: false, unsupported: true, message: unsupportedMsg, path: "" });
+        const picked = canonicalPath(String(stdout || "").trim());
+        if (!picked) return resolve({ ok: false, canceled: true, path: "" });
+        resolve({ ok: true, path: picked });
+      });
+    });
+  }
+
+  if (process.platform === "linux") {
+    if (!process.env.DISPLAY && !process.env.WAYLAND_DISPLAY) {
+      return { ok: false, unsupported: true, message: unsupportedMsg, path: "" };
+    }
+    const tool = hasBin("zenity") ? ["zenity", ["--file-selection", "--directory", "--title=Select Workspace or Repository Folder"]]
+      : (hasBin("kdialog") ? ["kdialog", ["--getexistingdirectory", os.homedir()]] : null);
+    if (!tool) {
+      return { ok: false, unsupported: true, message: unsupportedMsg, path: "" };
+    }
+    return new Promise(resolve => {
+      execFile(tool[0], tool[1], { timeout: 120_000 }, (err, stdout) => {
+        if (err) {
+          if (err.code === 1) return resolve({ ok: false, canceled: true, path: "" });
+          return resolve({ ok: false, unsupported: true, message: unsupportedMsg, path: "" });
+        }
+        const picked = canonicalPath(String(stdout || "").trim());
+        resolve({ ok: Boolean(picked), path: picked });
+      });
+    });
+  }
+
+  return { ok: false, unsupported: true, message: unsupportedMsg, path: "" };
+}
+
+const RUNTIME_DIR = path.dirname(new URL(import.meta.url).pathname);
+
+function renderPage(mode) {
+  const baseHtml = fs.readFileSync(path.join(RUNTIME_DIR, "base.html"), "utf8");
+  const fragName = mode === "installer" ? "installer.html" : "app.html";
+  const fragRaw = fs.readFileSync(path.join(RUNTIME_DIR, fragName), "utf8");
+  const [contentRaw, scriptRaw = ""] = fragRaw.split("<!-- SCRIPT -->");
+  const cleanContent = contentRaw.replace("<!-- CONTENT -->", "").trim();
+  return baseHtml
+    .replace("{{BODY_CLASS}}", mode === "installer" ? "mode-installer" : "mode-app")
+    .replace("{{TOP_CONTROLS}}", "")
+    .replace("{{CONTENT}}", cleanContent)
+    .replace("{{PAGE_SCRIPT}}", scriptRaw.trim());
+}
+
+export function createControlPlaneServer({ defaultCwd = process.cwd(), browseFolder = defaultBrowseFolder } = {}) {
+  const sseClients = new Set();
+  let watcher = null;
+  let watchDebounce = null;
+
+  function broadcastSse(eventName, payload = {}) {
+    const frame = `event: ${eventName}\ndata: ${JSON.stringify(payload)}\n\n`;
+    for (const client of sseClients) {
+      try {
+        client.write(frame);
+      } catch {
+        sseClients.delete(client);
+      }
+    }
+  }
+
+  const userDir = getUserHome();
+  try {
+    fs.mkdirSync(userDir, { recursive: true });
+    watcher = fs.watch(userDir, { recursive: true }, () => {
+      clearTimeout(watchDebounce);
+      watchDebounce = setTimeout(() => {
+        broadcastSse("state-changed", { source: "fs", ts: Date.now() });
+      }, 200);
+      if (watchDebounce.unref) watchDebounce.unref();
+    });
+  } catch {
+    try {
+      watcher = fs.watch(userDir, () => {
+        clearTimeout(watchDebounce);
+        watchDebounce = setTimeout(() => {
+          broadcastSse("state-changed", { source: "fs", ts: Date.now() });
+        }, 200);
+        if (watchDebounce.unref) watchDebounce.unref();
+      });
+    } catch {}
+  }
+
+  const keepalive = setInterval(() => {
+    for (const client of sseClients) {
+      try {
+        client.write(": ping\n\n");
+      } catch {
+        sseClients.delete(client);
+      }
+    }
+  }, 25_000);
+  if (keepalive.unref) keepalive.unref();
+
+  const server = http.createServer(async (req, res) => {
+    try {
+      const url = new URL(req.url || "/", "http://127.0.0.1");
+      const pathname = url.pathname;
+
+      if (req.method === "GET" && pathname === "/") {
+        const modeParam = url.searchParams.get("mode");
+        const pageMode = (modeParam === "installer" || (!isInstalled() && modeParam !== "app")) ? "installer" : "app";
+        res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
+        res.end(renderPage(pageMode));
+        return;
+      }
+
+      if (req.method === "GET" && pathname === "/logo.svg") {
+        res.writeHead(200, { "Content-Type": "image/svg+xml; charset=utf-8", "Cache-Control": "public, max-age=3600" });
+        res.end(LOOPCRAFT_LOGO_SVG);
+        return;
+      }
+
+      if (req.method === "GET" && pathname === "/logo-wordmark.svg") {
+        res.writeHead(200, { "Content-Type": "image/svg+xml; charset=utf-8", "Cache-Control": "public, max-age=3600" });
+        res.end(LOOPCRAFT_WORDMARK_SVG);
+        return;
+      }
+
+      if (req.method === "GET" && pathname === "/api/events") {
+        res.writeHead(200, {
+          "Content-Type": "text/event-stream; charset=utf-8",
+          "Cache-Control": "no-cache, no-store",
+          "Connection": "keep-alive"
+        });
+        res.write(`event: ready\ndata: ${JSON.stringify({ ok: true, ts: Date.now() })}\n\n`);
+        sseClients.add(res);
+        req.on("close", () => sseClients.delete(res));
+        res.on("close", () => sseClients.delete(res));
+        return;
+      }
+
+      if (req.method === "GET" && pathname === "/api/probe") {
+        return sendJson(res, 200, probeEnvironment());
+      }
+
+      if (req.method === "POST" && pathname === "/api/skills/preview") {
+        const body = await readBody(req);
+        const skills = computeSkillRecommendations({
+          archetype: body.archetype || "fullstack",
+          signals: Array.isArray(body.signals) ? body.signals : []
+        });
+        return sendJson(res, 200, { ok: true, skills });
+      }
+
+      if (req.method === "POST" && pathname === "/api/install/run") {
+        const body = await readBody(req);
+        res.writeHead(200, {
+          "Content-Type": "text/event-stream; charset=utf-8",
+          "Cache-Control": "no-cache, no-store",
+          "Connection": "keep-alive"
+        });
+        const emit = (ev, data) => {
+          try {
+            res.write(`event: ${ev}\ndata: ${JSON.stringify(data)}\n\n`);
+          } catch {}
+        };
+        try {
+          emit("step", { label: "1. Runtime & Subagents", status: "running", message: "Scaffolding ~/.loopcraft/ol & compiling 6 subagent specs…" });
+          const rt = refreshOsRuntime({ forceDefaults: true, withHooks: true });
+          emit("step", { label: "1. Runtime & Subagents", status: "ok", message: `Compiled ${rt.compiled.count} agent specs (${rt.compiled.written.length} files written).` });
+
+          emit("step", { label: "2. Persona & Role", status: "running", message: "Saving active persona role & work context…" });
+          const archetype = body.archetype || "fullstack";
+          const catalogArch = (getCatalog("personas").archetypes || []).find(a => a.id === archetype);
+          const roleId = `default-${archetype}`;
+          const roleTitle = (body.role_title || "").trim() || (catalogArch?.label || archetype).replace(/\s*\(.*\)$/, "");
+          upsertRole({
+            id: roleId,
+            title: roleTitle,
+            archetype,
+            work_mode: body.work_mode || "company",
+            note: body.role_note || "",
+            set_active: true
+          });
+          emit("step", { label: "2. Persona & Role", status: "ok", message: `Active persona set to '${roleTitle}' (${archetype}, ${body.work_mode || "company"}).` });
+
+          let finalEnclave = body.enclave || "default";
+          emit("step", { label: "3. Workspace & Governance", status: "running", message: "Binding enclave workspace & governance guardrails…" });
+          if (body.targetPath) {
+            const encName = (body.enclave || path.basename(body.targetPath).toLowerCase().replace(/[^a-z0-9-]+/g, "-") || "default");
+            const wsEntry = bindEnclave({
+              name: encName,
+              targetPath: body.targetPath,
+              profile: body.profile || "governed",
+              scopes: Array.isArray(body.scopes) ? body.scopes : [],
+              vpnUrl: body.vpnUrl || ""
+            });
+            finalEnclave = wsEntry.enclave;
+            emit("step", { label: "3. Workspace & Governance", status: "ok", message: `Bound '${wsEntry.enclave}' (${wsEntry.profile}) -> ${wsEntry.path}` });
+          } else {
+            emit("step", { label: "3. Workspace & Governance", status: "ok", message: `Initialized default enclave '${finalEnclave}' (${body.profile || "governed"}).` });
+          }
+
+          emit("step", { label: "4. Skills & Security Audit", status: "running", message: "Verifying & installing selected skills…" });
+          const selected = Array.isArray(body.selectedSkills) ? body.selectedSkills : [];
+          const catalog = getCatalog("skills").skills || [];
+          const installedSkills = [];
+          if (!body.skipSkillInstall) {
+            for (const skillId of selected) {
+              const sk = catalog.find(s => s.id === skillId);
+              if (!sk || sk.bundled) {
+                installedSkills.push(skillId);
+                continue;
+              }
+              emit("log", { message: `Installing & auditing '${skillId}'…` });
+              try {
+                const resSkill = installSkillSafely(skillId);
+                if (resSkill.ok) {
+                  installedSkills.push(skillId);
+                  emit("log", { message: `  ✓ ${skillId} installed & audited.` });
+                } else {
+                  emit("log", { message: `  ⚠ ${skillId}: ${resSkill.error || "skipped"}` });
+                }
+              } catch (err) {
+                emit("log", { message: `  ⚠ ${skillId} audit/install skipped: ${err.message}` });
+              }
+            }
+          } else {
+            emit("log", { message: "Skipped external skill installs (offline/test mode)." });
+          }
+          emit("step", { label: "4. Skills & Security Audit", status: "ok", message: `Verified ${installedSkills.length} active skill(s).` });
+
+          const manifest = writeInstalledManifest({
+            active_enclave: finalEnclave,
+            skills_installed: installedSkills
+          });
+          emit("complete", { ok: true, enclave: finalEnclave, manifest, message: `Installation complete (v${manifest.version}). Ready to launch Control Plane.` });
+          broadcastSse("state-changed", { source: "install", enclave: finalEnclave, ts: Date.now() });
+        } catch (err) {
+          emit("error", { ok: false, error: err.message, message: `Installation failed: ${err.message}` });
+        } finally {
+          res.end();
+        }
+        return;
+      }
+
+      if (req.method === "GET" && pathname === "/api/update/check") {
+        const info = await checkForUpdates();
+        return sendJson(res, 200, info);
+      }
+
+      if (req.method === "POST" && pathname === "/api/update/apply") {
+        const body = await readBody(req);
+        const result = await applyUpdate({ force: Boolean(body.force) });
+        if (result.ok) {
+          refreshOsRuntime({ upgrade: true, withHooks: true });
+          writeInstalledManifest({ active_enclave: loadWorkspaces().workspaces?.[0]?.enclave || "default" });
+          broadcastSse("state-changed", { source: "update", ts: Date.now() });
+        }
+        return sendJson(res, 200, result);
+      }
+
+      if (req.method === "GET" && pathname === "/api/state") {
+        const cwdWs = resolveWorkspace(defaultCwd);
+        const wsAll = loadWorkspaces().workspaces || [];
+        const requestedEnc = url.searchParams.get("enclave");
+        const activeEnclave = requestedEnc || (cwdWs.enclave !== "unbound" ? cwdWs.enclave : (wsAll[0]?.enclave || "default"));
+        const ws = resolveEnclaveWorkspace(activeEnclave, defaultCwd);
+        const matchedWs = wsAll.find(w => w.enclave === activeEnclave);
+        const scanDir = ws.workspace_path || matchedWs?.path || defaultCwd;
+        const scan = scanStackSignals(scanDir);
+        const persona = getActivePersona();
+        const skills = computeSkillRecommendations({
+          archetype: persona.active.archetype,
+          signals: scan.signals
+        });
+
+        const encDir = getEnclaveDir(activeEnclave);
+        const brain = {
+          decisions: fs.existsSync(path.join(encDir, "decisions.md")) ? fs.readFileSync(path.join(encDir, "decisions.md"), "utf8") : "",
+          glossary: fs.existsSync(path.join(encDir, "glossary.md")) ? fs.readFileSync(path.join(encDir, "glossary.md"), "utf8") : "",
+          conventions: fs.existsSync(path.join(encDir, "conventions.md")) ? fs.readFileSync(path.join(encDir, "conventions.md"), "utf8") : ""
+        };
+
+        return sendJson(res, 200, {
+          version: getOsVersion(),
+          installed: isInstalled(),
+          active_enclave: activeEnclave,
+          workspace: ws,
+          workspaces: wsAll,
+          persona,
+          archetypes: getCatalog("personas").archetypes || [],
+          candidates: discoverCandidateWorkspaces(),
+          stack_signals: scan.signals,
+          topology: scan.topology,
+          skills,
+          board: getBoard(activeEnclave),
+          tickets: listTickets(activeEnclave),
+          brain,
+          doctor: getDoctorSummary()
+        });
+      }
+
+      if (req.method === "POST" && pathname === "/api/browse-folder") {
+        const picked = await browseFolder();
+        return sendJson(res, 200, picked);
+      }
+
+      if (req.method === "POST" && pathname === "/api/scan") {
+        const body = await readBody(req);
+        const target = canonicalPath(body.targetPath || "");
+        if (!target || !fs.existsSync(target)) {
+          return sendJson(res, 404, { error: "Folder not found on disk yet." });
+        }
+        return sendJson(res, 200, scanStackSignals(target));
+      }
+
+      if (pathname === "/api/persona") {
+        const body = await readBody(req);
+        if (req.method === "POST") {
+          const role = upsertRole(body);
+          broadcastSse("state-changed", { source: "persona", ts: Date.now() });
+          return sendJson(res, 200, { ok: true, role, persona: getActivePersona() });
+        }
+        if (req.method === "PATCH") {
+          const data = loadPersonas();
+          if (body.active_role_id) {
+            if (!data.roles.some(r => r.id === body.active_role_id)) {
+              throw new Error(`Role '${body.active_role_id}' not found.`);
+            }
+            data.active_role_id = body.active_role_id;
+          }
+          savePersonas(data);
+          broadcastSse("state-changed", { source: "persona", ts: Date.now() });
+          return sendJson(res, 200, { ok: true, persona: getActivePersona() });
+        }
+        if (req.method === "DELETE") {
+          const roleId = body.id || url.searchParams.get("id");
+          if (!roleId) throw new Error("Role id is required.");
+          const persona = deleteRole(roleId);
+          broadcastSse("state-changed", { source: "persona", ts: Date.now() });
+          return sendJson(res, 200, { ok: true, persona });
+        }
+      }
+
+      if (req.method === "POST" && pathname === "/api/enclaves") {
+        const body = await readBody(req);
+        const entry = bindEnclave(body);
+        broadcastSse("state-changed", { source: "enclave", enclave: entry.enclave, ts: Date.now() });
+        return sendJson(res, 200, { ok: true, workspace: entry });
+      }
+
+      if (req.method === "POST" && pathname === "/api/skills/install") {
+        const body = await readBody(req);
+        const out = installSkillSafely(body.id);
+        broadcastSse("state-changed", { source: "skills", id: body.id, ts: Date.now() });
+        return sendJson(res, 200, out);
+      }
+
+      if (pathname === "/api/board/columns") {
+        const body = await readBody(req);
+        const enc = body.enclave || "default";
+        if (req.method === "POST") {
+          const board = addBoardColumn(enc, body);
+          broadcastSse("state-changed", { source: "columns", enclave: enc, ts: Date.now() });
+          return sendJson(res, 200, { ok: true, board });
+        }
+        if (req.method === "PATCH") {
+          const board = renameBoardColumn(enc, body.id, body.title);
+          broadcastSse("state-changed", { source: "columns", enclave: enc, ts: Date.now() });
+          return sendJson(res, 200, { ok: true, board });
+        }
+        if (req.method === "DELETE") {
+          const board = removeBoardColumn(enc, body.id);
+          broadcastSse("state-changed", { source: "columns", enclave: enc, ts: Date.now() });
+          return sendJson(res, 200, { ok: true, board });
+        }
+      }
+
+      if (req.method === "POST" && pathname === "/api/tickets") {
+        const body = await readBody(req);
+        const enc = body.enclave || "default";
+        const ticket = createTicket(enc, body);
+        broadcastSse("state-changed", { source: "ticket", enclave: enc, id: ticket.id, ts: Date.now() });
+        return sendJson(res, 201, { ok: true, ticket });
+      }
+
+      if (pathname.startsWith("/api/tickets/")) {
+        const id = decodeURIComponent(pathname.slice("/api/tickets/".length));
+        const body = await readBody(req);
+        const enc = body.enclave || url.searchParams.get("enclave") || "default";
+        if (req.method === "PATCH") {
+          const ticket = updateTicket(enc, id, body);
+          broadcastSse("state-changed", { source: "ticket", enclave: enc, id, ts: Date.now() });
+          return sendJson(res, 200, { ok: true, ticket });
+        }
+        if (req.method === "DELETE") {
+          const del = deleteTicket(enc, id);
+          broadcastSse("state-changed", { source: "ticket", enclave: enc, id, ts: Date.now() });
+          return sendJson(res, 200, { ok: true, ...del });
+        }
+      }
+
+      if (req.method === "POST" && pathname.startsWith("/api/brain/") && pathname.endsWith("/distill")) {
+        const enc = decodeURIComponent(pathname.slice("/api/brain/".length, -"/distill".length));
+        const wsEnc = resolveEnclaveWorkspace(enc, defaultCwd);
+        const out = distillEnclaveBrain({ enclave: enc, repoDir: wsEnc.workspace_path || defaultCwd });
+        broadcastSse("state-changed", { source: "brain", enclave: enc, ts: Date.now() });
+        return sendJson(res, 200, { ok: true, ...out });
+      }
+
+      if (req.method === "POST" && pathname.startsWith("/api/brain/")) {
+        const enc = decodeURIComponent(pathname.slice("/api/brain/".length));
+        const body = await readBody(req);
+        const dir = getEnclaveDir(enc);
+        fs.mkdirSync(dir, { recursive: true });
+        if (typeof body.decisions === "string") fs.writeFileSync(path.join(dir, "decisions.md"), body.decisions, "utf8");
+        if (typeof body.glossary === "string") fs.writeFileSync(path.join(dir, "glossary.md"), body.glossary, "utf8");
+        if (typeof body.conventions === "string") fs.writeFileSync(path.join(dir, "conventions.md"), body.conventions, "utf8");
+        broadcastSse("state-changed", { source: "brain", enclave: enc, ts: Date.now() });
+        return sendJson(res, 200, { ok: true });
+      }
+
+      if (req.method === "GET" && pathname.startsWith("/proof/")) {
+        const parts = pathname.slice("/proof/".length).split("/");
+        const enc = decodeURIComponent(parts[0] || "");
+        const slug = decodeURIComponent(parts[1] || "");
+        const fileRel = parts.slice(2).join("/") || "index.html";
+        const ws = (loadWorkspaces().workspaces || []).find(w => w.enclave === enc);
+        const baseRepo = ws?.path || defaultCwd;
+        const proofBase = canonicalPath(path.join(baseRepo, ".loop", "artifacts", `proof-${slug}`));
+        const targetFile = canonicalPath(path.join(proofBase, fileRel));
+        if (!targetFile.startsWith(proofBase) || !fs.existsSync(targetFile)) {
+          res.writeHead(404, { "Content-Type": "text/plain" });
+          res.end("Proof artifact not found.");
+          return;
+        }
+        const ext = path.extname(targetFile).toLowerCase();
+        const mime = ext === ".html" ? "text/html; charset=utf-8"
+          : ext === ".png" ? "image/png"
+          : ext === ".jpg" || ext === ".jpeg" ? "image/jpeg"
+          : ext === ".json" ? "application/json"
+          : "application/octet-stream";
+        res.writeHead(200, { "Content-Type": mime });
+        fs.createReadStream(targetFile).pipe(res);
+        return;
+      }
+
+      sendJson(res, 404, { error: "Not found" });
+    } catch (err) {
+      sendJson(res, 400, { error: err.message || String(err) });
+    }
+  });
+
+  server.on("close", () => {
+    clearTimeout(watchDebounce);
+    clearInterval(keepalive);
+    try { if (watcher) watcher.close(); } catch {}
+    for (const client of sseClients) {
+      try { client.end(); } catch {}
+    }
+    sseClients.clear();
+  });
+
+  return server;
+}
+
+export async function startControlPlane({ port = 4318, openBrowser = true, defaultCwd = process.cwd(), mode = "" } = {}) {
+  const server = createControlPlaneServer({ defaultCwd });
+  await new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(port, "127.0.0.1", resolve);
+  });
+  const addr = server.address();
+  const actualPort = typeof addr === "object" && addr ? addr.port : port;
+  const suffix = mode ? `/?mode=${encodeURIComponent(mode)}` : "";
+  const url = `http://127.0.0.1:${actualPort}${suffix}`;
+  console.log(`🚀 LoopCraft OL v${getOsVersion()} Control Plane running at ${url} (Ctrl+C to stop)`);
+
+  if (openBrowser) {
+    const opener = process.platform === "darwin" ? "open" : (process.platform === "win32" ? "start" : "xdg-open");
+    spawnSync(opener, [url], { stdio: "ignore" });
+  }
+  return { server, url, port: actualPort };
+}
+
+if (import.meta.url === `file://${process.argv[1]}`) {
+  const portArg = process.argv.indexOf("--port");
+  const port = portArg >= 0 ? Number(process.argv[portArg + 1]) : 4318;
+  const noOpen = process.argv.includes("--no-open");
+  await startControlPlane({ port, openBrowser: !noOpen });
+}

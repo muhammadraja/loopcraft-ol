@@ -1,0 +1,1149 @@
+<!-- CONTENT -->
+<div class="app-shell">
+  <div id="sidebar-backdrop" class="sidebar-backdrop" onclick="closeMobileSidebar()"></div>
+
+  <aside id="sidebar" class="sidebar" aria-label="Primary Navigation">
+    <div class="sidebar-top">
+      <div class="sidebar-toggle-row">
+        <button id="sidebar-toggle" class="sidebar-icon-btn" type="button" onclick="toggleSidebar()" aria-expanded="true" aria-label="Toggle Sidebar" data-tooltip="Toggle Sidebar (⌘\)">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <line x1="4" y1="6.5" x2="20" y2="6.5"></line>
+            <line x1="4" y1="12" x2="20" y2="12"></line>
+            <line x1="4" y1="17.5" x2="20" y2="17.5"></line>
+          </svg>
+        </button>
+      </div>
+
+      <div class="sidebar-brand">
+        <div class="brand-logo-wrap">
+          <img src="/logo.svg" alt="LoopCraft" class="brand-logo" width="30" height="30" />
+        </div>
+        <div class="brand-copy">
+          <div class="wordmark"><span>Loop</span><span class="craft">Craft</span><span class="dot"></span></div>
+          <div class="brand-sub">ORCHESTRATION LAYER</div>
+        </div>
+      </div>
+
+      <nav class="sidebar-nav" role="tablist">
+        <button class="nav-item active" type="button" data-view="board" data-tooltip="Kanban Board" onclick="switchView('board', this)">
+          <span class="nav-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24">
+              <rect x="3" y="4" width="18" height="16" rx="2.5"></rect>
+              <line x1="9" y1="4" x2="9" y2="20"></line>
+              <line x1="15" y1="4" x2="15" y2="20"></line>
+            </svg>
+          </span>
+          <span class="nav-label">Kanban Board</span>
+        </button>
+        <button class="nav-item" type="button" data-view="onboarding" data-tooltip="Guided Setup" onclick="switchView('onboarding', this)">
+          <span class="nav-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24">
+              <circle cx="12" cy="12" r="8.5"></circle>
+              <polygon points="15.5 8.5 13.5 13.5 8.5 15.5 10.5 10.5 15.5 8.5"></polygon>
+            </svg>
+          </span>
+          <span class="nav-label">Guided Setup</span>
+        </button>
+        <button class="nav-item" type="button" data-view="skills" data-tooltip="Skills Matrix" onclick="switchView('skills', this)">
+          <span class="nav-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24">
+              <rect x="3" y="3" width="7.5" height="7.5" rx="1.5"></rect>
+              <rect x="13.5" y="3" width="7.5" height="7.5" rx="1.5"></rect>
+              <rect x="3" y="13.5" width="7.5" height="7.5" rx="1.5"></rect>
+              <rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.5"></rect>
+            </svg>
+          </span>
+          <span class="nav-label">Skills Matrix</span>
+        </button>
+        <button class="nav-item" type="button" data-view="brain" data-tooltip="Enclave Brain" onclick="switchView('brain', this)">
+          <span class="nav-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24">
+              <path d="M5 4.5h11a2 2 0 0 1 2 2V19.5H7a2 2 0 0 1-2-2V4.5Z"></path>
+              <path d="M9 9h6"></path>
+              <path d="M9 13h4"></path>
+            </svg>
+          </span>
+          <span class="nav-label">Enclave Brain</span>
+        </button>
+      </nav>
+    </div>
+
+    <div class="sidebar-dock">
+      <div class="dock-expanded">
+        <button id="dock-update-btn" class="btn update-pill" type="button" style="display:none" onclick="applyAppUpdate()">
+          <span id="dock-update-label">Update Available</span>
+          <span style="font-family:var(--font-mono);font-size:.7rem">↑</span>
+        </button>
+        <div>
+          <span class="dock-label">ACTIVE ENCLAVE</span>
+          <select id="enclave-select" onchange="selectEnclave(this.value)" aria-label="Active Enclave"></select>
+        </div>
+        <div class="dock-pills">
+          <span id="hdr-profile" class="pill secondary">governed (L1)</span>
+          <span id="hdr-sec" class="pill ok"><span class="pulse-dot"></span>OSS Sec 4/4</span>
+        </div>
+        <div class="theme-seg" role="group" aria-label="Theme Mode">
+          <button data-theme-btn="dark" class="active" onclick="setThemeMode('dark')">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11Z"></path></svg>
+            <span>Dark</span>
+          </button>
+          <button data-theme-btn="light" onclick="setThemeMode('light')">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"></circle><path d="M12 3v2M12 19v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M3 12h2M19 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"></path></svg>
+            <span>Light</span>
+          </button>
+          <button data-theme-btn="system" onclick="setThemeMode('system')">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4.5" width="18" height="12" rx="2"></rect><line x1="8" y1="20" x2="16" y2="20"></line><line x1="12" y1="16.5" x2="12" y2="20"></line></svg>
+            <span>System</span>
+          </button>
+        </div>
+        <button class="btn dock-cmd-btn" type="button" onclick="openCmdModal()" title="Quick Actions (⌘K)">
+          <span>Quick Actions</span>
+          <span class="muted" style="font-family:var(--font-mono);font-size:.73rem">⌘K</span>
+        </button>
+      </div>
+
+      <div class="dock-collapsed">
+        <button id="dock-enclave-btn" class="sidebar-icon-btn" type="button" onclick="focusEnclavePicker()" aria-label="Active Enclave" data-tooltip="Active Enclave">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M3 7.5A2.5 2.5 0 0 1 5.5 5H10l2 2.5h6.5A2.5 2.5 0 0 1 21 10v7.5A2.5 2.5 0 0 1 18.5 20h-13A2.5 2.5 0 0 1 3 17.5v-10Z"></path>
+          </svg>
+        </button>
+        <button id="dock-theme-btn" class="sidebar-icon-btn" type="button" onclick="cycleThemeMode()" aria-label="Cycle Theme" data-theme-icon="dark" data-tooltip="Theme: Dark">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11Z"></path>
+          </svg>
+        </button>
+        <button id="dock-cmd-btn" class="sidebar-icon-btn" type="button" onclick="openCmdModal()" aria-label="Quick Actions" data-tooltip="Quick Actions (⌘K)">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M18 3a3 3 0 0 0-3 3v12a3 3 0 0 0 3 3 3 3 0 0 0 3-3 3 3 0 0 0-3-3H6a3 3 0 0 0-3 3 3 3 0 0 0 3 3 3 3 0 0 0 3-3V6a3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3h12a3 3 0 0 0 3-3 3 3 0 0 0-3-3Z"></path>
+          </svg>
+        </button>
+      </div>
+    </div>
+  </aside>
+
+  <div class="main-wrap">
+    <div class="mobile-bar">
+      <div style="display:flex;align-items:center;gap:10px">
+        <button id="mobile-menu-btn" class="sidebar-icon-btn" type="button" onclick="openMobileSidebar()" aria-label="Open Navigation">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <line x1="4" y1="6.5" x2="20" y2="6.5"></line>
+            <line x1="4" y1="12" x2="20" y2="12"></line>
+            <line x1="4" y1="17.5" x2="20" y2="17.5"></line>
+          </svg>
+        </button>
+        <img src="/logo.svg" alt="LoopCraft" class="brand-logo" width="28" height="28" />
+        <div class="wordmark"><span>Loop</span><span class="craft">Craft</span></div>
+      </div>
+      <button class="btn ghost" type="button" onclick="openCmdModal()" style="font-family:var(--font-mono);font-size:.75rem">⌘K</button>
+    </div>
+
+    <main class="main">
+      <!-- 1. KANBAN BOARD VIEW -->
+      <section id="view-board" class="view active">
+        <div class="board-head">
+          <div>
+            <div class="section-title" id="board-title">Enclave Board</div>
+            <div class="muted" id="board-sub">Loading workspace state…</div>
+          </div>
+          <div class="controls">
+            <button class="btn" onclick="openColModal()">+ Customize Columns</button>
+            <button class="btn primary" onclick="openTicketModal()">+ New Ticket</button>
+          </div>
+        </div>
+        <div id="kanban-grid" class="kanban">
+          <div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div>
+        </div>
+      </section>
+
+      <!-- 2. DYNAMIC STEPPED ONBOARDING & PERSONAS -->
+      <section id="view-onboarding" class="view">
+        <div class="board-head">
+          <div>
+            <div class="section-title">Dynamic Workspace &amp; Persona Setup</div>
+            <div class="muted">Configure extra enclaves or roles anytime — LoopCraft scans your folder stack and calibrates governance automatically.</div>
+          </div>
+          <a class="btn" href="/?mode=installer">Open Full Installer Wizard</a>
+        </div>
+
+        <div class="stepper">
+          <button class="step-pill active" id="step-btn-1" onclick="goWizardStep(1)">
+            <span class="num">STEP 01 · WORKSPACE</span>
+            <strong>Select Repo or Multi-Repo</strong>
+          </button>
+          <button class="step-pill" id="step-btn-2" onclick="goWizardStep(2)">
+            <span class="num">STEP 02 · PERSONA</span>
+            <strong>Role &amp; Work Context</strong>
+          </button>
+          <button class="step-pill" id="step-btn-3" onclick="goWizardStep(3)">
+            <span class="num">STEP 03 · GOVERNANCE</span>
+            <strong>Profile &amp; Guardrails</strong>
+          </button>
+        </div>
+
+        <!-- Step 1 -->
+        <div id="wiz-step-1" class="panel-box glass">
+          <h3>1. Choose Target Workspace Folder</h3>
+          <p class="muted">Pick a discovered project folder below, browse natively, or paste any path. LoopCraft filters out linked git worktrees and detects your stack.</p>
+          <div id="candidate-cards" class="choice-grid"></div>
+          <div class="grid-2" style="margin-top:10px">
+            <div class="field">
+              <label>Workspace Directory Path</label>
+              <div style="display:flex;gap:8px;align-items:center">
+                <input id="enc-path" style="flex:1;min-width:0" placeholder="/Users/you/Documents/Github" oninput="debouncedScan(this.value)" />
+                <button type="button" id="browse-folder-btn" class="btn" onclick="browseFolder()">Browse Folder…</button>
+              </div>
+            </div>
+            <div class="field">
+              <label>Enclave Name (Isolated Memory &amp; Tickets)</label>
+              <input id="enc-name" placeholder="e.g., spaceframes or work-main" />
+            </div>
+          </div>
+          <div id="live-scan-box" class="glass-sub" style="padding:10px 14px;border-radius:12px;margin-bottom:14px">
+            <span class="muted">Select or enter a folder to inspect repository topology &amp; stack signals.</span>
+          </div>
+          <div style="display:flex;justify-content:flex-end">
+            <button class="btn primary" onclick="goWizardStep(2)">Next: Persona &amp; Role →</button>
+          </div>
+        </div>
+
+        <!-- Step 2 -->
+        <div id="wiz-step-2" class="panel-box glass" style="display:none">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:6px">
+            <h3 style="margin:0">2. Who Is Installing? Pick Your Role</h3>
+            <button type="button" id="new-role-btn" class="btn" onclick="startNewRole()">+ New Role</button>
+          </div>
+          <p class="muted">Saved in <code>~/.loopcraft/user/persona.json</code> and inherited across sessions. Switch, edit, or add roles anytime.</p>
+          <div id="roles-list" style="margin-bottom:12px"></div>
+          <div id="role-form-status" class="muted" style="margin-bottom:8px;font-family:var(--font-mono);font-size:.76rem"></div>
+          <div id="archetype-cards" class="choice-grid"></div>
+          <div class="grid-2">
+            <div class="field">
+              <label>Primary Context</label>
+              <select id="role-mode" onchange="onWorkModeChange(this.value)">
+                <option value="dayjob">Day-Job Team Repo (L1 Governed default, coauthor omit)</option>
+                <option value="solo">Personal / Greenfield Project (L3 Autopilot ready)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>Custom Role Title</label>
+              <input id="role-title" placeholder="Full-Stack Developer" />
+            </div>
+          </div>
+          <div class="field">
+            <label>1-Line Working Style &amp; Stack Note (Optional)</label>
+            <input id="role-note" placeholder="e.g., Python/Django + React multi-repo, strict PR hygiene, terse replies" />
+          </div>
+          <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px">
+            <button class="btn" onclick="goWizardStep(1)">← Back</button>
+            <div style="display:flex;gap:8px">
+              <button type="button" id="save-role-btn" class="btn" onclick="saveRoleOnly()">Save Role</button>
+              <button class="btn primary" onclick="goWizardStep(3)">Next: Governance &amp; Bind →</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Step 3 -->
+        <div id="wiz-step-3" class="panel-box glass" style="display:none">
+          <h3>3. Governance Posture &amp; Team Guardrails</h3>
+          <p class="muted">Defaults to <strong>L1: Steward (Governed)</strong> so day-job repos remain protected by human sign-off and Deletion Narratives.</p>
+          <div id="profile-cards" class="choice-grid">
+            <div class="choice-card" data-prof="observer" onclick="pickProfile('observer', this)">
+              <div class="tid">L0 · SCOUT</div>
+              <strong>Strictly Read-Only</strong>
+              <div class="muted">Architecture discovery, Board critique &amp; security audits. Zero file edits.</div>
+            </div>
+            <div class="choice-card selected" data-prof="governed" onclick="pickProfile('governed', this)">
+              <div class="tid">L1 · STEWARD (DEFAULT)</div>
+              <strong>Governed Delivery</strong>
+              <div class="muted">Plan sign-off, Deletion Narrative, local verify + Proof Bundle. Stops before push/merge.</div>
+            </div>
+            <div class="choice-card" data-prof="patrol" onclick="pickProfile('patrol', this)">
+              <div class="tid">L2 · SENTINEL</div>
+              <strong>Supervised Patrol</strong>
+              <div class="muted">CI triage, regression fixes &amp; rule distillation stopping at Draft PR + Proof.</div>
+            </div>
+            <div class="choice-card" data-prof="autonomous" onclick="pickProfile('autonomous', this)">
+              <div class="tid">L3 · AUTOPILOT</div>
+              <strong>Full Autonomy</strong>
+              <div class="muted">Hands-off execution for solo projects after Goal Package approval.</div>
+            </div>
+          </div>
+          <input type="hidden" id="enc-profile" value="governed" />
+
+          <button type="button" class="btn ghost" onclick="toggleDisclosure('adv-gov')">+ Advanced Commit Scopes &amp; Corporate VPN Preflight</button>
+          <div id="adv-gov" class="disclosure">
+            <div class="grid-2">
+              <div class="field"><label>Allowed Commit Scopes (comma-separated)</label><input id="enc-scopes" placeholder="fin-ops,slice-ops,api" /></div>
+              <div class="field"><label>Corporate VPN / QA Health URL</label><input id="enc-vpn" placeholder="https://qa-internal.company.local/health" /></div>
+            </div>
+          </div>
+
+          <div style="display:flex;justify-content:space-between;margin-top:16px">
+            <button class="btn" onclick="goWizardStep(2)">← Back</button>
+            <button id="save-setup-btn" class="btn primary" onclick="completeSetup()">Save Persona &amp; Bind Enclave</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. SELECTIVE SKILLS MATRIX -->
+      <section id="view-skills" class="view">
+        <div class="board-head">
+          <div>
+            <div class="section-title">Selective Skill Matrix</div>
+            <div id="skills-sub" class="muted">Tailored to your role and repository stack signals.</div>
+          </div>
+          <div class="controls">
+            <button class="btn active-filter" data-skill-filter="all" onclick="filterSkills('all', this)">All</button>
+            <button class="btn" data-skill-filter="recommended" onclick="filterSkills('recommended', this)">Recommended</button>
+            <button class="btn" data-skill-filter="installed" onclick="filterSkills('installed', this)">Installed</button>
+          </div>
+        </div>
+        <div id="skills-grid" class="grid-3"></div>
+      </section>
+
+      <!-- 4. ENCLAVE BRAIN -->
+      <section id="view-brain" class="view">
+        <div class="board-head">
+          <div>
+            <div class="section-title">Enclave Memory &amp; Governance Brain</div>
+            <div class="muted">Isolated per enclave in <code>~/.loopcraft/user/enclaves/</code> — never pollutes team repositories.</div>
+          </div>
+          <div class="controls">
+            <button id="distill-brain-btn" class="btn" onclick="distillBrain()">Distill Lessons</button>
+            <button id="save-brain-btn" class="btn primary" onclick="saveBrain()">Save Enclave Brain</button>
+          </div>
+        </div>
+        <div class="grid-2">
+          <div class="panel-box glass">
+            <h3>Architectural Decisions (decisions.md)</h3>
+            <textarea id="brain-decisions" rows="12" style="font-family:var(--font-mono);font-size:.8rem"></textarea>
+          </div>
+          <div class="panel-box glass">
+            <h3>Domain Glossary &amp; Team Conventions</h3>
+            <div class="field"><label>glossary.md</label><textarea id="brain-glossary" rows="5" style="font-family:var(--font-mono);font-size:.8rem"></textarea></div>
+            <div class="field"><label>conventions.md</label><textarea id="brain-conventions" rows="5" style="font-family:var(--font-mono);font-size:.8rem"></textarea></div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="lc-footer">Developed with <span class="lc-heart" aria-label="love">♥</span> by <a href="https://github.com/muhammadraja" target="_blank" rel="noopener noreferrer">muhammadraja</a></footer>
+  </div>
+</div>
+
+<!-- Ticket Composer Modal -->
+<div id="ticket-modal" class="modal-bg" onclick="if(event.target===this)closeModal('ticket-modal')">
+  <div class="modal glass">
+    <div class="modal-head">
+      <h3 style="margin:0;font-family:var(--font-display)">New Ticket</h3>
+      <button class="btn ghost modal-close" type="button" onclick="closeModal('ticket-modal')" aria-label="Close">✕</button>
+    </div>
+    <div class="field">
+      <label>What needs to be built or fixed?</label>
+      <input id="tk-title" placeholder="e.g., Add tenant usage alert webhook" onkeydown="if(event.key==='Enter')submitTicket(false)" />
+    </div>
+    <div class="grid-2">
+      <div class="field"><label>Initial Board Stage</label><select id="tk-col"></select></div>
+      <div class="field"><label>Priority</label><select id="tk-prio"><option value="P1">P1 · High</option><option value="P2" selected>P2 · Normal</option><option value="P3">P3 · Low</option></select></div>
+    </div>
+
+    <button type="button" class="btn ghost" onclick="toggleDisclosure('tk-more')">+ Add Context, External Ref &amp; Multi-Repo Scope</button>
+    <div id="tk-more" class="disclosure">
+      <div class="grid-2">
+        <div class="field"><label>External Tracker Ref (Jira / Shortcut / Linear)</label><input id="tk-ext" placeholder="e.g., PROJ-412" /></div>
+        <div class="field"><label>Primary Agent Harness</label><select id="tk-harness"><option value="claude">Claude Code</option><option value="antigravity">Antigravity</option><option value="codex">Codex CLI</option></select></div>
+      </div>
+      <div class="field"><label>Target Repos (comma-separated)</label><input id="tk-repos" placeholder="e.g., platform, billing-worker" /></div>
+      <div class="field"><label>Problem / Goal &amp; Acceptance Criteria</label><textarea id="tk-desc" rows="3" placeholder="Describe desired outcome, constraints, and verification expectations…"></textarea></div>
+    </div>
+
+    <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:16px">
+      <button class="btn" onclick="submitTicket(false)">Create Ticket</button>
+      <button class="btn primary" onclick="submitTicket(true)">Create &amp; Copy /loopcraft</button>
+    </div>
+  </div>
+</div>
+
+<!-- Ticket Detail Inspector Drawer -->
+<div id="detail-modal" class="modal-bg" onclick="if(event.target===this)closeModal('detail-modal')">
+  <div class="modal glass">
+    <div class="modal-head">
+      <span id="det-id" class="tid" style="font-size:.95rem">TICKET</span>
+      <button class="btn ghost modal-close" type="button" onclick="closeModal('detail-modal')" aria-label="Close">✕</button>
+    </div>
+    <div class="field"><label>Title</label><input id="det-title" /></div>
+    <div class="grid-2">
+      <div class="field"><label>Stage / Column</label><select id="det-col"></select></div>
+      <div class="field"><label>Primary Harness</label><select id="det-harness"><option value="claude">Claude Code</option><option value="antigravity">Antigravity</option><option value="codex">Codex CLI</option></select></div>
+    </div>
+    <div class="grid-2">
+      <div class="field"><label>Git Worktree</label><input id="det-wt" placeholder="wt-feature-1" /></div>
+      <div class="field"><label>Proof Bundle Slug</label><input id="det-proof" placeholder="usage-alerts" /></div>
+    </div>
+    <div class="field"><label>Specification &amp; Notes</label><textarea id="det-desc" rows="4"></textarea></div>
+    <div style="display:flex;justify-content:space-between;gap:8px;margin-top:14px">
+      <button class="btn danger" onclick="removeCurrentTicket()">Delete</button>
+      <div style="display:flex;gap:8px">
+        <button class="btn" onclick="copyCmd(ACTIVE_TICKET_ID)">Copy /loopcraft</button>
+        <button class="btn primary" onclick="saveTicketDetail()">Save Changes</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Customize Column Modal -->
+<div id="col-modal" class="modal-bg" onclick="if(event.target===this)closeModal('col-modal')">
+  <div class="modal glass">
+    <div class="modal-head">
+      <h3 style="margin:0;font-family:var(--font-display)">Add Custom Kanban Column</h3>
+      <button class="btn ghost modal-close" type="button" onclick="closeModal('col-modal')" aria-label="Close">✕</button>
+    </div>
+    <p class="muted">Custom columns bind to one of LoopCraft's 5 lifecycle hooks so automated gates never break.</p>
+    <div class="field"><label>Column Title</label><input id="col-title" placeholder="e.g., Blocked / VPN or QA Staging" /></div>
+    <div class="field"><label>Lifecycle Hook Stage</label>
+      <select id="col-stage">
+        <option value="backlog">backlog (Unrefined ideas)</option>
+        <option value="ready">ready (Signed-off Goal Package)</option>
+        <option value="active" selected>active (Building / Blocked in worktree)</option>
+        <option value="gate">gate (Verify + Proof + Reviewer)</option>
+        <option value="done">done (Completed &amp; distilled)</option>
+      </select>
+    </div>
+    <div style="display:flex;justify-content:flex-end;gap:8px">
+      <button class="btn" onclick="closeModal('col-modal')">Cancel</button>
+      <button class="btn primary" onclick="submitColumn()">Add Column</button>
+    </div>
+  </div>
+</div>
+
+<!-- Proof Bundle Viewer Drawer -->
+<div id="proof-modal" class="modal-bg" onclick="if(event.target===this)closeModal('proof-modal')">
+  <div class="modal glass drawer">
+    <div class="modal-head" style="margin-bottom:8px">
+      <strong id="proof-title" style="font-family:var(--font-display)">Proof Bundle</strong>
+      <button class="btn ghost modal-close" type="button" onclick="closeModal('proof-modal')" aria-label="Close">✕</button>
+    </div>
+    <iframe id="proof-frame"></iframe>
+  </div>
+</div>
+
+<!-- SCRIPT -->
+<script>
+let STATE = null;
+let CURRENT_ENCLAVE = localStorage.getItem('loopcraft-enclave') || "";
+let ACTIVE_TICKET_ID = "";
+let SKILL_FILTER = "all";
+let SELECTED_ARCHETYPE = "fullstack";
+let EDITING_ROLE_ID = "";
+let ROLE_FORM_INITIALIZED = false;
+let LAST_SYNCED_ENCLAVE = "";
+let SCAN_TIMER = null;
+let SSE_REFRESH_TIMER = null;
+const PROFILE_LEVELS = { observer: 'L0', governed: 'L1', patrol: 'L2', autonomous: 'L3' };
+
+// Extend Command Palette with App-level actions
+COMMANDS.unshift(
+  { label: 'New Ticket', run: () => { closeModal('cmd-modal'); openTicketModal(); } },
+  { label: 'Toggle Sidebar (⌘\\)', run: () => { closeModal('cmd-modal'); toggleSidebar(); } },
+  { label: 'Open Guided Workspace & Persona Setup', run: () => { closeModal('cmd-modal'); switchView('onboarding'); } },
+  { label: 'Open Selective Skills Matrix', run: () => { closeModal('cmd-modal'); switchView('skills'); } },
+  { label: 'Edit Enclave Brain (decisions.md)', run: () => { closeModal('cmd-modal'); switchView('brain'); } }
+);
+
+function applySidebarState(collapsed) {
+  const sb = document.getElementById('sidebar');
+  const toggleBtn = document.getElementById('sidebar-toggle');
+  if (!sb) return;
+  sb.classList.toggle('collapsed', Boolean(collapsed));
+  if (toggleBtn) toggleBtn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+}
+function openMobileSidebar() {
+  document.getElementById('sidebar')?.classList.add('mobile-open');
+  document.getElementById('sidebar-backdrop')?.classList.add('open');
+}
+function closeMobileSidebar() {
+  document.getElementById('sidebar')?.classList.remove('mobile-open');
+  document.getElementById('sidebar-backdrop')?.classList.remove('open');
+}
+function toggleSidebar() {
+  if (window.innerWidth <= 860) {
+    const isOpen = document.getElementById('sidebar')?.classList.contains('mobile-open');
+    if (isOpen) closeMobileSidebar();
+    else openMobileSidebar();
+    return;
+  }
+  const next = !document.getElementById('sidebar')?.classList.contains('collapsed');
+  localStorage.setItem('loopcraft-sidebar', next ? 'collapsed' : 'expanded');
+  applySidebarState(next);
+}
+function focusEnclavePicker() {
+  if (window.innerWidth <= 860) openMobileSidebar();
+  else {
+    localStorage.setItem('loopcraft-sidebar', 'expanded');
+    applySidebarState(false);
+  }
+  setTimeout(() => document.getElementById('enclave-select')?.focus(), 140);
+}
+applySidebarState(localStorage.getItem('loopcraft-sidebar') === 'collapsed');
+
+document.addEventListener('keydown', e => {
+  if ((e.metaKey || e.ctrlKey) && (e.key === '\\' || e.code === 'Backslash')) {
+    e.preventDefault();
+    toggleSidebar();
+  }
+});
+
+function switchView(id, btn) {
+  document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+  document.querySelectorAll('.sidebar-nav .nav-item').forEach(b => b.classList.remove('active'));
+  document.getElementById('view-' + id).classList.add('active');
+  if (btn) btn.classList.add('active');
+  else document.querySelector(`.sidebar-nav [data-view="${id}"]`)?.classList.add('active');
+  if (window.innerWidth <= 860) closeMobileSidebar();
+}
+
+function goWizardStep(step) {
+  [1, 2, 3].forEach(n => {
+    document.getElementById('wiz-step-' + n).style.display = n === step ? 'block' : 'none';
+    document.getElementById('step-btn-' + n).classList.toggle('active', n === step);
+  });
+}
+
+async function refreshState() {
+  const q = CURRENT_ENCLAVE ? `?enclave=${encodeURIComponent(CURRENT_ENCLAVE)}` : '';
+  STATE = await api('/api/state' + q);
+  CURRENT_ENCLAVE = STATE.active_enclave;
+  localStorage.setItem('loopcraft-enclave', CURRENT_ENCLAVE);
+  SELECTED_ARCHETYPE = STATE.persona?.active?.archetype || 'fullstack';
+  renderAll();
+}
+
+function selectEnclave(val) {
+  CURRENT_ENCLAVE = val;
+  localStorage.setItem('loopcraft-enclave', val);
+  document.getElementById('kanban-grid').innerHTML = '<div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div>';
+  refreshState();
+}
+
+function renderAll() {
+  document.getElementById('hdr-profile').textContent = `${STATE.workspace.profile} (${STATE.workspace.level})`;
+  document.getElementById('hdr-sec').innerHTML = `<span class="pulse-dot"></span>OSS Sec ${STATE.doctor.scanners_ready}`;
+
+  const sel = document.getElementById('enclave-select');
+  const enclaves = new Set(['default', ...(STATE.workspaces || []).map(w => w.enclave), CURRENT_ENCLAVE]);
+  sel.innerHTML = [...enclaves].map(e => `<option value="${e}" ${e === CURRENT_ENCLAVE ? 'selected' : ''}>Enclave: ${e}</option>`).join('');
+
+  renderBoard();
+  renderOnboarding();
+  renderSkills();
+  renderBrain();
+}
+
+// ── Kanban Board ────────────────────────────────────────────────────────────
+let DRAGGED_TICKET = null;
+
+function renderBoard() {
+  const b = STATE.board;
+  const tickets = STATE.tickets || [];
+  document.getElementById('board-title').textContent = `Kanban Board — ${CURRENT_ENCLAVE}`;
+  document.getElementById('board-sub').textContent = `${tickets.length} ticket(s) · Prefix ${b.ticket_prefix} · Drag cards across columns or click to inspect`;
+
+  const grid = document.getElementById('kanban-grid');
+  grid.innerHTML = b.columns.map((col, idx) => {
+    const colTickets = tickets.filter(t => t.column === col.id);
+    const nextCol = b.columns[idx + 1];
+    const cardsHtml = colTickets.map((t, cIdx) => `
+      <div class="card glass-sub" draggable="true" style="animation-delay:${cIdx * 35}ms"
+           ondragstart="onDragStart(event, '${t.id}')" onclick="openTicketDetail('${t.id}')">
+        <div class="card-top">
+          <span class="tid">${t.stage === 'active' ? '<span class="pulse-dot"></span>' : ''}${escapeHtml(t.id)}${t.external_ref ? ' · ' + escapeHtml(t.external_ref) : ''}</span>
+          <span class="tag prio-${escapeHtml(t.priority)}">${escapeHtml(t.priority)}</span>
+        </div>
+        <div class="card-title">${escapeHtml(t.title)}</div>
+        <div class="meta">
+          ${t.harness ? `<span class="tag">${escapeHtml(t.harness)}</span>` : ''}
+          ${(t.repos || []).map(r => `<span class="tag">${escapeHtml(r)}</span>`).join('')}
+          ${t.worktree ? `<span class="tag">wt:${escapeHtml(t.worktree)}</span>` : ''}
+        </div>
+        <div class="card-actions" onclick="event.stopPropagation()">
+          <button class="btn" style="padding:4px 8px;font-size:.75rem" onclick="copyCmd('${t.id}')">Copy /loopcraft</button>
+          ${t.proof_slug ? `<button class="btn primary" style="padding:4px 9px;font-size:.75rem" onclick="openProof('${escapeHtml(t.proof_slug)}')">Proof</button>` : ''}
+          ${nextCol ? `<button class="btn" style="padding:4px 8px;font-size:.75rem" onclick="moveTicket('${t.id}', '${nextCol.id}')">→ ${escapeHtml(nextCol.title)}</button>` : ''}
+        </div>
+      </div>
+    `).join('') || `<div class="muted" style="padding:18px 4px;text-align:center">Drop ticket here</div>`;
+
+    return `
+      <div class="col glass" ondragover="onDragOver(event, this)" ondragleave="onDragLeave(this)" ondrop="onDrop(event, this, '${col.id}')">
+        <div class="col-head">
+          <div class="col-head-top">
+            <div class="col-title" title="${escapeHtml(col.title)}">${escapeHtml(col.title)}</div>
+            <div class="col-head-actions">
+              <span class="col-count">${colTickets.length}</span>
+              ${b.columns.length > 2 ? `<button class="col-remove-btn" onclick="removeCol('${col.id}')" title="Remove column" aria-label="Remove ${escapeHtml(col.title)}">✕</button>` : ''}
+            </div>
+          </div>
+          <div class="col-head-meta">
+            <span class="stage-badge" data-stage="${escapeHtml(col.stage)}">${escapeHtml(col.stage)}</span>
+          </div>
+        </div>
+        ${cardsHtml}
+      </div>
+    `;
+  }).join('');
+}
+
+function onDragStart(e, id) {
+  DRAGGED_TICKET = id;
+  if (e.dataTransfer) {
+    e.dataTransfer.effectAllowed = 'move';
+    try { e.dataTransfer.setData('text/plain', id); } catch {}
+  }
+}
+function onDragOver(e, el) { e.preventDefault(); el.classList.add('drag-over'); }
+function onDragLeave(el) { el.classList.remove('drag-over'); }
+async function onDrop(e, el, colId) {
+  e.preventDefault();
+  el.classList.remove('drag-over');
+  const id = DRAGGED_TICKET || e.dataTransfer?.getData('text/plain');
+  if (!id) return;
+  DRAGGED_TICKET = null;
+  await moveTicket(id, colId);
+}
+
+// ── Guided Setup & Role CRUD ────────────────────────────────────────────────
+function syncRoleForm(role) {
+  if (!role) return;
+  EDITING_ROLE_ID = role.id || '';
+  SELECTED_ARCHETYPE = role.archetype || 'fullstack';
+  document.getElementById('role-mode').value = role.work_mode || 'dayjob';
+  document.getElementById('role-title').value = role.title || '';
+  document.getElementById('role-note').value = role.note || '';
+  const statusEl = document.getElementById('role-form-status');
+  if (statusEl) {
+    statusEl.textContent = EDITING_ROLE_ID ? `Editing saved role: ${role.title} (${EDITING_ROLE_ID})` : 'Creating new persona role';
+  }
+}
+
+function syncWizardFromState() {
+  const activeWs = (STATE.workspaces || []).find(w => w.enclave === CURRENT_ENCLAVE);
+  if (LAST_SYNCED_ENCLAVE !== CURRENT_ENCLAVE) {
+    LAST_SYNCED_ENCLAVE = CURRENT_ENCLAVE;
+    const pathEl = document.getElementById('enc-path');
+    const nameEl = document.getElementById('enc-name');
+    const scopesEl = document.getElementById('enc-scopes');
+    if (activeWs) {
+      pathEl.value = activeWs.path || '';
+      nameEl.value = activeWs.enclave || '';
+      scopesEl.value = (activeWs.commit_conventions?.known_scopes || []).join(', ');
+    }
+    const prof = activeWs?.profile || STATE.workspace?.profile || 'governed';
+    const card = document.querySelector(`#profile-cards .choice-card[data-prof="${prof}"]`)
+      || document.querySelector('#profile-cards .choice-card[data-prof="governed"]');
+    if (card) pickProfile(card.getAttribute('data-prof'), card);
+  }
+  if (!ROLE_FORM_INITIALIZED && STATE.persona?.active) {
+    ROLE_FORM_INITIALIZED = true;
+    syncRoleForm(STATE.persona.active);
+  }
+}
+
+function renderOnboarding() {
+  syncWizardFromState();
+  const cands = STATE.candidates || [];
+  const currentEncPath = document.getElementById('enc-path').value.trim();
+  document.getElementById('candidate-cards').innerHTML = cands.length
+    ? cands.map(c => `
+      <div class="choice-card ${currentEncPath === c.path ? 'selected' : ''}" onclick="selectCandidatePath('${escapeAttr(c.path)}', this)">
+        <div class="tid">${escapeHtml(c.topology)} · ${c.repo_count} repo(s)</div>
+        <strong>${escapeHtml(c.name)}</strong>
+        <div class="muted cand-path" style="font-family:var(--font-mono);font-size:.72rem;margin-top:3px">${escapeHtml(c.path)}</div>
+      </div>
+    `).join('')
+    : '<div class="muted">No candidate folders auto-discovered under ~/Documents or ~/Projects — enter any path below.</div>';
+
+  const p = STATE.persona;
+  const canDelete = (p.roles || []).length > 1;
+  document.getElementById('roles-list').innerHTML = (p.roles || []).map(r => `
+    <div class="glass-sub" style="padding:9px 12px;border-radius:11px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:6px">
+      <div style="min-width:0;flex:1">
+        <strong>${escapeHtml(r.title)}</strong>
+        <span class="pill">${escapeHtml(r.archetype)}</span>
+        <span class="pill">${escapeHtml(r.work_mode)}</span>
+        <span class="pill accent">${escapeHtml(r.default_profile || 'governed')}</span>
+        <div class="muted">${escapeHtml(r.note || 'No working-style note yet')}</div>
+      </div>
+      <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+        ${r.id === p.active_role_id ? '<span class="pill ok">Active Role</span>' : `<button class="btn" onclick="activateRole('${escapeAttr(r.id)}')">Switch</button>`}
+        <button class="btn" onclick="editRole('${escapeAttr(r.id)}')">Edit</button>
+        ${canDelete && r.id !== p.active_role_id ? `<button class="btn ghost danger" onclick="removeRole('${escapeAttr(r.id)}')">Delete</button>` : ''}
+      </div>
+    </div>
+  `).join('');
+
+  document.getElementById('archetype-cards').innerHTML = (STATE.archetypes || []).map(a => `
+    <div class="choice-card ${a.id === SELECTED_ARCHETYPE ? 'selected' : ''}" onclick="selectArchetype('${a.id}', '${escapeAttr(a.label)}', this)">
+      <div class="tid">${escapeHtml(a.id.toUpperCase())}</div>
+      <strong>${escapeHtml(a.label.replace(/\s*\(.*\)$/, ''))}</strong>
+      <div class="muted">${escapeHtml(a.summary)}</div>
+    </div>
+  `).join('');
+}
+
+async function browseFolder() {
+  const btn = document.getElementById('browse-folder-btn');
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span> Opening…';
+  try {
+    const res = await api('/api/browse-folder', { method: 'POST', body: '{}' });
+    if (res.canceled) return toast('Folder selection canceled');
+    if (res.unsupported || !res.ok || !res.path) return toast(res.message || res.error || 'Could not select folder');
+    document.getElementById('enc-path').value = res.path;
+    const base = res.path.split('/').filter(Boolean).pop() || 'project';
+    document.getElementById('enc-name').value = base.toLowerCase().replace(/[^a-z0-9-]+/g, '-');
+    document.querySelectorAll('#candidate-cards .choice-card').forEach(c => c.classList.remove('selected'));
+    await runLiveScan(res.path);
+  } catch (e) {
+    toast(e.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Browse Folder…';
+  }
+}
+
+function selectCandidatePath(p, el) {
+  document.querySelectorAll('#candidate-cards .choice-card').forEach(c => c.classList.remove('selected'));
+  el.classList.add('selected');
+  document.getElementById('enc-path').value = p;
+  const base = p.split('/').filter(Boolean).pop() || 'project';
+  document.getElementById('enc-name').value = base.toLowerCase().replace(/[^a-z0-9-]+/g, '-');
+  runLiveScan(p);
+}
+
+function debouncedScan(val) {
+  clearTimeout(SCAN_TIMER);
+  SCAN_TIMER = setTimeout(() => { if (val.trim().length > 2) runLiveScan(val.trim()); }, 350);
+}
+
+async function runLiveScan(targetPath) {
+  const box = document.getElementById('live-scan-box');
+  box.innerHTML = '<span class="spinner"></span> <span class="muted">Scanning repository topology &amp; stack signals…</span>';
+  try {
+    const res = await api('/api/scan', { method: 'POST', body: JSON.stringify({ targetPath }) });
+    const sigs = (res.signals || []).map(s => `<span class="pill accent">${escapeHtml(s)}</span>`).join(' ') || '<span class="muted">generic</span>';
+    box.innerHTML = `<strong>Topology:</strong> ${escapeHtml(res.topology.kind)} (${res.topology.repos.length} repos, ${res.topology.worktrees.length} worktrees) · <strong>Detected Stack:</strong> ${sigs}`;
+  } catch (e) {
+    box.innerHTML = `<span class="muted">${escapeHtml(e.message)}</span>`;
+  }
+}
+
+function selectArchetype(id, label, el) {
+  SELECTED_ARCHETYPE = id;
+  document.querySelectorAll('#archetype-cards .choice-card').forEach(c => c.classList.remove('selected'));
+  el.classList.add('selected');
+  if (!EDITING_ROLE_ID || !document.getElementById('role-title').value.trim()) {
+    document.getElementById('role-title').value = label.replace(/\s*\(.*\)$/, '');
+  }
+}
+
+function onWorkModeChange(mode) {
+  const prof = mode === 'solo' ? 'autonomous' : 'governed';
+  const card = document.querySelector(`#profile-cards .choice-card[data-prof="${prof}"]`);
+  if (card) pickProfile(prof, card);
+}
+
+function pickProfile(prof, el) {
+  document.querySelectorAll('#profile-cards .choice-card').forEach(c => c.classList.remove('selected'));
+  el.classList.add('selected');
+  document.getElementById('enc-profile').value = prof;
+}
+
+function editRole(id) {
+  const role = (STATE.persona?.roles || []).find(r => r.id === id);
+  if (!role) return;
+  syncRoleForm(role);
+  renderOnboarding();
+  document.getElementById('role-title').focus();
+  toast(`Editing role: ${role.title}`);
+}
+
+function startNewRole() {
+  EDITING_ROLE_ID = '';
+  SELECTED_ARCHETYPE = 'fullstack';
+  document.getElementById('role-mode').value = 'dayjob';
+  document.getElementById('role-title').value = '';
+  document.getElementById('role-note').value = '';
+  document.getElementById('role-form-status').textContent = 'Creating new persona role';
+  renderOnboarding();
+  document.getElementById('role-title').focus();
+}
+
+async function removeRole(id) {
+  try {
+    await api(`/api/persona?id=${encodeURIComponent(id)}`, { method: 'DELETE', body: JSON.stringify({ id }) });
+    if (EDITING_ROLE_ID === id) EDITING_ROLE_ID = '';
+    ROLE_FORM_INITIALIZED = false;
+    toast('Removed persona role');
+    await refreshState();
+  } catch (e) {
+    toast(e.message);
+  }
+}
+
+async function activateRole(id) {
+  await api('/api/persona', { method: 'PATCH', body: JSON.stringify({ active_role_id: id }) });
+  ROLE_FORM_INITIALIZED = false;
+  toast('Switched active persona role');
+  await refreshState();
+}
+
+async function saveRoleOnly() {
+  const btn = document.getElementById('save-role-btn');
+  btn.disabled = true;
+  try {
+    const mode = document.getElementById('role-mode').value;
+    const profile = document.getElementById('enc-profile').value || (mode === 'solo' ? 'autonomous' : 'governed');
+    const res = await api('/api/persona', {
+      method: 'POST',
+      body: JSON.stringify({
+        id: EDITING_ROLE_ID || undefined,
+        title: document.getElementById('role-title').value,
+        archetype: SELECTED_ARCHETYPE,
+        work_mode: mode,
+        default_profile: profile,
+        note: document.getElementById('role-note').value
+      })
+    });
+    if (res.role) syncRoleForm(res.role);
+    toast(EDITING_ROLE_ID ? 'Role updated' : 'Role saved');
+    await refreshState();
+  } catch (e) {
+    toast(e.message);
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function completeSetup() {
+  const btn = document.getElementById('save-setup-btn');
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span> Saving…';
+  try {
+    const mode = document.getElementById('role-mode').value;
+    const profile = document.getElementById('enc-profile').value || 'governed';
+    const personaRes = await api('/api/persona', {
+      method: 'POST',
+      body: JSON.stringify({
+        id: EDITING_ROLE_ID || undefined,
+        title: document.getElementById('role-title').value,
+        archetype: SELECTED_ARCHETYPE,
+        work_mode: mode,
+        default_profile: profile,
+        note: document.getElementById('role-note').value
+      })
+    });
+    if (personaRes.role) syncRoleForm(personaRes.role);
+
+    let name = document.getElementById('enc-name').value.trim();
+    let targetPath = document.getElementById('enc-path').value.trim();
+    const existingWs = (STATE.workspaces || []).find(w => w.enclave === CURRENT_ENCLAVE);
+    if ((!name || !targetPath) && existingWs) {
+      name = existingWs.enclave;
+      targetPath = existingWs.path;
+    }
+
+    if (name && targetPath) {
+      const scopesRaw = document.getElementById('enc-scopes').value;
+      const scopes = scopesRaw.trim()
+        ? scopesRaw.split(',').map(x => x.trim()).filter(Boolean)
+        : (existingWs?.commit_conventions?.known_scopes || []);
+      await api('/api/enclaves', {
+        method: 'POST',
+        body: JSON.stringify({
+          name,
+          targetPath,
+          profile,
+          scopes,
+          roleId: personaRes.role?.id || '',
+          vpnUrl: document.getElementById('enc-vpn').value.trim()
+        })
+      });
+      CURRENT_ENCLAVE = name;
+      localStorage.setItem('loopcraft-enclave', name);
+      LAST_SYNCED_ENCLAVE = '';
+    }
+    document.getElementById('hdr-profile').textContent = `${profile} (${PROFILE_LEVELS[profile] || 'L1'})`;
+    toast('Persona & Enclave saved');
+    await refreshState();
+    switchView('board');
+  } catch (e) {
+    toast(e.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Save Persona & Bind Enclave';
+  }
+}
+
+// ── Selective Skills Matrix ─────────────────────────────────────────────────
+function filterSkills(mode) {
+  SKILL_FILTER = mode;
+  document.querySelectorAll('[data-skill-filter]').forEach(b => {
+    b.classList.toggle('active-filter', b.getAttribute('data-skill-filter') === mode);
+  });
+  renderSkills();
+}
+
+function renderSkills() {
+  document.getElementById('skills-sub').textContent =
+    `Role: ${STATE.persona.active.title} · Stack signals: [${(STATE.stack_signals || []).join(', ') || 'none'}]`;
+  document.querySelectorAll('[data-skill-filter]').forEach(b => {
+    b.classList.toggle('active-filter', b.getAttribute('data-skill-filter') === SKILL_FILTER);
+  });
+  let list = STATE.skills || [];
+  if (SKILL_FILTER === 'recommended') list = list.filter(s => s.recommended);
+  if (SKILL_FILTER === 'installed') list = list.filter(s => s.installed);
+
+  document.getElementById('skills-grid').innerHTML = list.length
+    ? list.map(s => {
+      const badgeText = s.installed ? 'Installed' : (s.tier || (s.bundled ? 'core' : 'optional'));
+      return `
+        <div class="panel-box glass" style="margin-bottom:0;display:flex;flex-direction:column;justify-content:space-between">
+          <div>
+            <div class="card-top">
+              <strong style="font-family:var(--font-display)">${escapeHtml(s.name || s.id)}</strong>
+              <span class="pill ${s.installed ? 'ok' : (s.recommended ? 'accent' : '')}">${escapeHtml(badgeText)}</span>
+            </div>
+            <div class="muted" style="margin-bottom:10px">${escapeHtml(s.note || '')}</div>
+          </div>
+          <div class="card-actions">
+            <span class="tag">${escapeHtml(s.reason)}</span>
+            ${s.installed ? '<span class="pill ok">Active</span>' : `<button class="btn primary" style="padding:5px 10px;font-size:.78rem" onclick="installSkill('${escapeAttr(s.id)}', this)">Install &amp; Audit</button>`}
+          </div>
+        </div>
+      `;
+    }).join('')
+    : '<div class="panel-box glass muted">No skills match the selected filter.</div>';
+}
+
+async function installSkill(id, btn) {
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span> Auditing…';
+  try {
+    const res = await api('/api/skills/install', { method: 'POST', body: JSON.stringify({ id }) });
+    if (!res.ok) {
+      toast(res.error || `Install failed (exit ${res.exit_code})`);
+      btn.disabled = false;
+      btn.textContent = 'Install & Audit';
+      return;
+    }
+    toast(`Installed & audited ${id}`);
+    await refreshState();
+  } catch (e) {
+    toast(e.message);
+    btn.disabled = false;
+    btn.textContent = 'Install & Audit';
+  }
+}
+
+// ── Ticket CRUD & Proof Drawer ──────────────────────────────────────────────
+function openTicketModal() {
+  document.getElementById('tk-col').innerHTML = STATE.board.columns.map(c =>
+    `<option value="${c.id}">${escapeHtml(c.title)} (${c.stage})</option>`
+  ).join('');
+  openModal('ticket-modal');
+  setTimeout(() => document.getElementById('tk-title').focus(), 40);
+}
+
+async function submitTicket(copyAfter) {
+  const title = document.getElementById('tk-title').value.trim();
+  if (!title) return toast('Enter a ticket title first');
+  const repos = document.getElementById('tk-repos').value.split(',').map(x => x.trim()).filter(Boolean);
+  const res = await api('/api/tickets', {
+    method: 'POST',
+    body: JSON.stringify({
+      enclave: CURRENT_ENCLAVE,
+      title,
+      column: document.getElementById('tk-col').value,
+      priority: document.getElementById('tk-prio').value,
+      external_ref: document.getElementById('tk-ext').value,
+      harness: document.getElementById('tk-harness').value,
+      repos,
+      description: document.getElementById('tk-desc').value
+    })
+  });
+  document.getElementById('tk-title').value = '';
+  document.getElementById('tk-desc').value = '';
+  document.getElementById('tk-ext').value = '';
+  document.getElementById('tk-repos').value = '';
+  closeModal('ticket-modal');
+  if (copyAfter && res.ticket?.id) copyCmd(res.ticket.id);
+  else toast(`Created ${res.ticket?.id || 'ticket'}`);
+  refreshState();
+}
+
+function openTicketDetail(id) {
+  const t = (STATE.tickets || []).find(x => x.id === id);
+  if (!t) return;
+  ACTIVE_TICKET_ID = id;
+  document.getElementById('det-id').textContent = `${t.id} · ${CURRENT_ENCLAVE}`;
+  document.getElementById('det-title').value = t.title;
+  document.getElementById('det-col').innerHTML = STATE.board.columns.map(c =>
+    `<option value="${c.id}" ${c.id === t.column ? 'selected' : ''}>${escapeHtml(c.title)}</option>`
+  ).join('');
+  document.getElementById('det-harness').value = t.harness || 'claude';
+  document.getElementById('det-wt').value = t.worktree || '';
+  document.getElementById('det-proof').value = t.proof_slug || '';
+  document.getElementById('det-desc').value = t.description || '';
+  openModal('detail-modal');
+}
+
+async function saveTicketDetail() {
+  await api(`/api/tickets/${encodeURIComponent(ACTIVE_TICKET_ID)}`, {
+    method: 'PATCH',
+    body: JSON.stringify({
+      enclave: CURRENT_ENCLAVE,
+      title: document.getElementById('det-title').value,
+      column: document.getElementById('det-col').value,
+      harness: document.getElementById('det-harness').value,
+      worktree: document.getElementById('det-wt').value,
+      proof_slug: document.getElementById('det-proof').value,
+      description: document.getElementById('det-desc').value
+    })
+  });
+  closeModal('detail-modal');
+  toast(`Saved ${ACTIVE_TICKET_ID}`);
+  refreshState();
+}
+
+async function removeCurrentTicket() {
+  await api(`/api/tickets/${encodeURIComponent(ACTIVE_TICKET_ID)}?enclave=${encodeURIComponent(CURRENT_ENCLAVE)}`, { method: 'DELETE' });
+  closeModal('detail-modal');
+  toast(`Deleted ${ACTIVE_TICKET_ID}`);
+  refreshState();
+}
+
+async function moveTicket(id, column) {
+  await api(`/api/tickets/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ enclave: CURRENT_ENCLAVE, column })
+  });
+  toast(`Moved ${id}`);
+  refreshState();
+}
+
+function copyCmd(id) {
+  const text = `/loopcraft ${id}`;
+  navigator.clipboard?.writeText(text)?.catch(() => {});
+  toast(`Copied to clipboard: ${text}`);
+}
+
+function openColModal() { openModal('col-modal'); }
+async function submitColumn() {
+  const title = document.getElementById('col-title').value.trim();
+  if (!title) return toast('Column title is required');
+  await api('/api/board/columns', {
+    method: 'POST',
+    body: JSON.stringify({ enclave: CURRENT_ENCLAVE, title, stage: document.getElementById('col-stage').value })
+  });
+  document.getElementById('col-title').value = '';
+  closeModal('col-modal');
+  toast('Custom column added');
+  refreshState();
+}
+async function removeCol(id) {
+  await api('/api/board/columns', { method: 'DELETE', body: JSON.stringify({ enclave: CURRENT_ENCLAVE, id }) });
+  toast('Column removed');
+  refreshState();
+}
+
+function renderBrain() {
+  const activeId = document.activeElement?.id || '';
+  if (activeId.startsWith('brain-')) return;
+  const b = STATE.brain || {};
+  document.getElementById('brain-decisions').value = b.decisions || '';
+  document.getElementById('brain-glossary').value = b.glossary || '';
+  document.getElementById('brain-conventions').value = b.conventions || '';
+}
+async function saveBrain() {
+  const btn = document.getElementById('save-brain-btn');
+  btn.disabled = true;
+  try {
+    const decisions = document.getElementById('brain-decisions').value;
+    const glossary = document.getElementById('brain-glossary').value;
+    const conventions = document.getElementById('brain-conventions').value;
+    await api(`/api/brain/${encodeURIComponent(CURRENT_ENCLAVE)}`, {
+      method: 'POST',
+      body: JSON.stringify({ decisions, glossary, conventions })
+    });
+    if (STATE) STATE.brain = { decisions, glossary, conventions };
+    toast('Enclave Brain saved');
+  } catch (e) {
+    toast(e.message);
+  } finally {
+    btn.disabled = false;
+  }
+}
+async function distillBrain() {
+  const btn = document.getElementById('distill-brain-btn');
+  btn.disabled = true;
+  try {
+    const res = await api(`/api/brain/${encodeURIComponent(CURRENT_ENCLAVE)}/distill`, { method: 'POST', body: '{}' });
+    toast(res.added_count ? `Distilled ${res.added_count} ADR lesson(s)` : 'No new lessons to distill');
+    await refreshState();
+  } catch (e) {
+    toast(e.message);
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+function openProof(slug) {
+  document.getElementById('proof-title').textContent = `Proof Bundle — ${slug}`;
+  document.getElementById('proof-frame').src = `/proof/${encodeURIComponent(CURRENT_ENCLAVE)}/${encodeURIComponent(slug)}/index.html`;
+  openModal('proof-modal');
+}
+
+// ── Self-Updater & Real-Time SSE Sync ───────────────────────────────────────
+async function checkUpdateBadge() {
+  try {
+    const res = await api('/api/update/check');
+    const btn = document.getElementById('dock-update-btn');
+    const lbl = document.getElementById('dock-update-label');
+    if (res.update_available && btn && lbl) {
+      lbl.textContent = `Update v${res.latest_version}`;
+      btn.style.display = 'inline-flex';
+    }
+  } catch {}
+}
+
+async function applyAppUpdate() {
+  const btn = document.getElementById('dock-update-btn');
+  btn.disabled = true;
+  try {
+    const res = await api('/api/update/apply', { method: 'POST', body: '{}' });
+    toast(res.ok ? 'LoopCraft OL updated!' : (res.message || 'Update skipped'));
+    if (res.ok) btn.style.display = 'none';
+  } catch (e) {
+    toast(e.message);
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+function connectEventStream() {
+  if (typeof EventSource === 'undefined') return;
+  try {
+    const es = new EventSource('/api/events');
+    es.addEventListener('state-changed', () => {
+      clearTimeout(SSE_REFRESH_TIMER);
+      SSE_REFRESH_TIMER = setTimeout(() => { refreshState().catch(() => {}); }, 120);
+    });
+  } catch {}
+}
+
+refreshState().then(() => {
+  connectEventStream();
+  checkUpdateBadge();
+});
+</script>
