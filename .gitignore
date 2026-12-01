@@ -3,5 +3,9 @@ node_modules/
 __pycache__/
 *.pyc
 .loop/
+.env
+.env.*
+!.env.example
+tmp/
 *.zip
 *.log
