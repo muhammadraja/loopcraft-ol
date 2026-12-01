@@ -59,6 +59,18 @@
         "archify"
       ],
       "studio_focus": "Business outcomes, plain-English trade-offs, rapid clickable prototypes, and safe defaults."
+    },
+    {
+      "id": "ceo",
+      "label": "CEO / Executive Operator",
+      "summary": "Sets strategic direction, roadmap priorities, cross-enclave delegation, and trade-off & risk sign-off.",
+      "default_skills": [
+        "graphify",
+        "archify",
+        "ponytail",
+        "humanizer"
+      ],
+      "studio_focus": "Strategic direction, roadmap prioritization, cross-enclave delegation, trade-off & risk sign-off, and concise decision synthesis."
     }
   ]
 }

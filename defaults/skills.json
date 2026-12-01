@@ -145,7 +145,8 @@
         "fullstack",
         "backend",
         "lead",
-        "founder"
+        "founder",
+        "ceo"
       ],
       "detect_signals": [
         "multi-repo",
@@ -185,7 +186,8 @@
         "fullstack",
         "backend",
         "frontend",
-        "lead"
+        "lead",
+        "ceo"
       ],
       "detect_signals": [
         "python",
@@ -224,7 +226,8 @@
         "fullstack",
         "backend",
         "lead",
-        "founder"
+        "founder",
+        "ceo"
       ],
       "detect_signals": [
         "multi-repo"
@@ -483,7 +486,8 @@
       "name": "Humanizer PR & Docs Writer",
       "tier": "optional",
       "presets": [
-        "lead"
+        "lead",
+        "ceo"
       ],
       "detect_signals": [],
       "domain": "writing-pr",

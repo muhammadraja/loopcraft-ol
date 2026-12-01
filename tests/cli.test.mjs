@@ -452,3 +452,99 @@ test("loopcraft worktree & brain distill (+ auto-distill on move to done)", () =
     fs.rmSync(parentDir, { recursive: true, force: true });
   }
 });
+
+test("Built-in CEO role, custom onboarding role persistence, and POST /api/roles/generate AI role builder", async () => {
+  const fakeHome = fs.mkdtempSync(path.join(os.tmpdir(), "lc-ceo-home-"));
+  const wsDir = fs.mkdtempSync(path.join(os.tmpdir(), "lc-ceo-ws-"));
+  const prevHome = process.env.HOME;
+  process.env.HOME = fakeHome;
+
+  const srv = createControlPlaneServer({ defaultCwd: wsDir });
+  await new Promise(resolve => srv.listen(0, "127.0.0.1", resolve));
+  const baseUrl = `http://127.0.0.1:${srv.address().port}`;
+
+  try {
+    // 1. Built-in CEO archetype exists and recommends CEO preset skills
+    const initState = await (await fetch(`${baseUrl}/api/state`)).json();
+    const ceoArch = (initState.archetypes || []).find(a => a.id === "ceo");
+    assert.ok(ceoArch, "Built-in 'ceo' archetype must exist in defaults/personas.json");
+    assert.match(ceoArch.label, /CEO/);
+
+    const ceoSkills = await (await fetch(`${baseUrl}/api/skills/preview`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ archetype: "ceo", signals: [] })
+    })).json();
+    const recIds = (ceoSkills.skills || []).filter(s => s.recommended).map(s => s.id);
+    assert.ok(recIds.includes("graphify") && recIds.includes("humanizer"), "CEO preset skills must be recommended");
+
+    // 2. Onboarding with custom role title (e.g. 'CEO' while fullstack card or custom role selected) never overwrites default-fullstack
+    const instRes = await fetch(`${baseUrl}/api/install/run`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        targetPath: wsDir,
+        enclave: "exec-ws",
+        archetype: "fullstack",
+        work_mode: "solo",
+        role_title: "CEO",
+        role_note: "Company strategy and multi-app delivery",
+        profile: "autonomous",
+        skipSkillInstall: true
+      })
+    });
+    assert.equal(instRes.status, 200);
+    await instRes.text();
+
+    const stAfterCustom = await (await fetch(`${baseUrl}/api/state?enclave=exec-ws`)).json();
+    assert.equal(stAfterCustom.persona.active.title, "CEO");
+    assert.equal(stAfterCustom.persona.active_role_id, "ceo");
+    assert.notEqual(stAfterCustom.persona.active_role_id, "default-fullstack");
+    assert.equal(stAfterCustom.workspace.role_id, "ceo");
+
+    // 3. POST /api/roles/generate validates empty prompts and synthesizes structured roles offline
+    const badGen = await fetch(`${baseUrl}/api/roles/generate`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ prompt: "   " })
+    });
+    assert.equal(badGen.status, 400);
+
+    const genCeo = await (await fetch(`${baseUrl}/api/roles/generate`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ prompt: "CEO managing product strategy, engineering priorities, and release readiness" })
+    })).json();
+    assert.equal(genCeo.ok, true);
+    assert.equal(genCeo.role.title, "CEO");
+    assert.equal(genCeo.role.archetype, "ceo");
+    assert.ok(Array.isArray(genCeo.role.focus_areas) && genCeo.role.focus_areas.length >= 3);
+    assert.ok(genCeo.role.governance_hint.length > 10);
+    assert.ok(genCeo.role.subagent_framing.length > 10);
+
+    const genArch = await (await fetch(`${baseUrl}/api/roles/generate`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ prompt: "Staff Django & Security Architect overseeing APIs, Postgres migrations, and OWASP reviews" })
+    })).json();
+    assert.equal(genArch.ok, true);
+    assert.match(genArch.role.title, /Staff Django & Security Architect/i);
+    assert.equal(genArch.role.archetype, "lead");
+    assert.ok(genArch.role.preferred_skills.includes("supabase-postgres-best-practices"));
+
+    // Save generated role via POST /api/persona and confirm activation & structured fields persist
+    const savedGen = await (await fetch(`${baseUrl}/api/persona`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(genArch.role)
+    })).json();
+    assert.equal(savedGen.ok, true);
+    assert.equal(savedGen.persona.active.title, genArch.role.title);
+    assert.deepEqual(savedGen.persona.active.focus_areas, genArch.role.focus_areas);
+  } finally {
+    srv.close();
+    process.env.HOME = prevHome;
+    fs.rmSync(fakeHome, { recursive: true, force: true });
+    fs.rmSync(wsDir, { recursive: true, force: true });
+  }
+});
