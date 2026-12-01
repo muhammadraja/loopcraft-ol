@@ -1,0 +1,64 @@
+{
+  "version": "6.0",
+  "archetypes": [
+    {
+      "id": "fullstack",
+      "label": "Full-Stack Developer (Recommended Default)",
+      "summary": "Builds end-to-end features across backend APIs, databases, and frontend UI.",
+      "default_skills": [
+        "graphify",
+        "ponytail",
+        "archify"
+      ],
+      "studio_focus": "Balanced API contracts, database safety, edge cases, and crisp UI verification."
+    },
+    {
+      "id": "backend",
+      "label": "Backend / Platform Engineer",
+      "summary": "Focuses on services, data models, migrations, distributed queues, and infrastructure.",
+      "default_skills": [
+        "graphify",
+        "ponytail",
+        "archify",
+        "supabase-postgres-best-practices"
+      ],
+      "studio_focus": "Schema migrations, query complexity, authZ boundaries, idempotency, and contract diffs."
+    },
+    {
+      "id": "frontend",
+      "label": "Frontend / Design Engineer",
+      "summary": "Crafts high-polish web apps, design systems, interactive components, and UX flows.",
+      "default_skills": [
+        "ponytail",
+        "ui-ux-pro-max",
+        "impeccable",
+        "emil-design-eng"
+      ],
+      "studio_focus": "Visual hierarchy, state transitions, accessibility, responsive layout, and Playwright screenshots."
+    },
+    {
+      "id": "lead",
+      "label": "Tech Lead / Staff Architect",
+      "summary": "Reviews multi-repo changes, enforces standards, and audits architecture & security.",
+      "default_skills": [
+        "graphify",
+        "archify",
+        "ponytail",
+        "humanizer"
+      ],
+      "studio_focus": "Cross-repo blast radius, architectural trade-offs, deletion narratives, and Proof Bundle sign-off."
+    },
+    {
+      "id": "founder",
+      "label": "Founder / Product Builder",
+      "summary": "Turns product ideas into working MVPs quickly with guided technical guardrails.",
+      "default_skills": [
+        "graphify",
+        "ui-ux-pro-max",
+        "taste",
+        "archify"
+      ],
+      "studio_focus": "Business outcomes, plain-English trade-offs, rapid clickable prototypes, and safe defaults."
+    }
+  ]
+}

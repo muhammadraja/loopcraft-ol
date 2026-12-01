@@ -1,0 +1,15 @@
+{
+  "schema_version": "1.0",
+  "name": "loopcraft-ol",
+  "version": "6.0.0",
+  "description": "LoopCraft Orchestration Layer (LoopCraft OL) v6.0.0: Local-first orchestration & governance layer for AI coding workflows with <3.1 KB micro-kernel, compiled subagents, isolated git worktrees, 4/4 local OSS security scanners, localhost Kanban control plane (127.0.0.1:4318) with SSE sync, and offline HTML Proof Bundles.",
+  "skills": [
+    "./skills/loopcraft",
+    "./skills/security-appsec",
+    "./skills/grill",
+    "./skills/wildcard"
+  ],
+  "cli": {
+    "command": "node ./runtime/cli.mjs"
+  }
+}

@@ -1,0 +1,42 @@
+{
+  "version": "6.0",
+  "lifecycle_stages": {
+    "backlog": "Unrefined ideas and future work",
+    "ready": "Signed-off Goal Package ready for TDD execution",
+    "active": "Actively building in isolated worktree or paused on prerequisite",
+    "gate": "Verification, security ratchet, Proof Bundle, and skeptical review",
+    "done": "Completed and distilled into enclave memory"
+  },
+  "columns": [
+    {
+      "id": "backlog",
+      "title": "Backlog",
+      "stage": "backlog",
+      "wip_limit": 0
+    },
+    {
+      "id": "ready-for-dev",
+      "title": "Ready for Development",
+      "stage": "ready",
+      "wip_limit": 5
+    },
+    {
+      "id": "in-progress",
+      "title": "In Progress",
+      "stage": "active",
+      "wip_limit": 3
+    },
+    {
+      "id": "in-review",
+      "title": "In Review",
+      "stage": "gate",
+      "wip_limit": 4
+    },
+    {
+      "id": "complete",
+      "title": "Complete",
+      "stage": "done",
+      "wip_limit": 0
+    }
+  ]
+}

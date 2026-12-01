@@ -1,0 +1,48 @@
+{
+  "name": "loopcraft-ol",
+  "version": "6.0.0",
+  "license": "MIT",
+  "description": "LoopCraft Orchestration Layer (LoopCraft OL) v6.0.0 — Local-first orchestration and governance layer for AI coding workflows across Claude Code, Antigravity, Gemini CLI, and Codex CLI: <3.1 KB micro-kernel, compiled subagents, isolated git worktrees, 4/4 OSS security scanners, local Kanban control plane (127.0.0.1:4318) with SSE sync, and offline HTML Proof Bundles.",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/muhammadraja/loopcraft-ol.git"
+  },
+  "homepage": "https://github.com/muhammadraja/loopcraft-ol#readme",
+  "type": "module",
+  "bin": {
+    "loopcraft": "./runtime/cli.mjs",
+    "loopcraft-ol": "./runtime/cli.mjs"
+  },
+  "scripts": {
+    "start": "node ./runtime/cli.mjs",
+    "test": "node --test tests/cli.test.mjs && python3 -m unittest discover -s tests -p 'test_*.py' -v",
+    "test:node": "node --test tests/cli.test.mjs",
+    "test:py": "python3 -m unittest discover -s tests -p 'test_*.py' -v",
+    "ui": "node ./runtime/cli.mjs ui"
+  },
+  "files": [
+    "LICENSE",
+    "README.md",
+    "plugin.json",
+    ".claude-plugin/",
+    "skills/",
+    "defaults/",
+    "runtime/"
+  ],
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "keywords": [
+    "ai-agents",
+    "claude-code",
+    "antigravity",
+    "gemini-cli",
+    "codex",
+    "agent-skills",
+    "kanban",
+    "devsecops",
+    "local-first",
+    "orchestration-layer",
+    "ai-orchestration"
+  ]
+}

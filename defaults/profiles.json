@@ -1,0 +1,82 @@
+{
+  "version": "6.0",
+  "default_profile": "governed",
+  "profiles": {
+    "observer": {
+      "level": "L0",
+      "level_name": "Scout",
+      "description": "Strictly read-only intelligence: discovery, requirements, Board critique, and security/diff audits. Zero file edits.",
+      "allow_write": false,
+      "allow_scratch_mocks": false,
+      "require_plan_ack": true,
+      "require_deletion_narrative": true,
+      "allow_push": false,
+      "allow_pr_merge": false,
+      "allow_skill_autoinstall": false,
+      "require_all_security_scanners": false,
+      "budgets": {
+        "max_iterations": 1,
+        "max_same_failure_repeats": 1,
+        "max_wall_minutes": 15,
+        "max_diff_lines": 0
+      }
+    },
+    "governed": {
+      "level": "L1",
+      "level_name": "Steward",
+      "description": "Human-governed delivery (Default): safe for day-job, team, and client repos. Fast Lane (Score 1-2), Studio + Board (Score 3-5), Deletion Narrative, and Proof Bundle.",
+      "allow_write": true,
+      "allow_scratch_mocks": true,
+      "require_plan_ack": true,
+      "require_deletion_narrative": true,
+      "allow_push": false,
+      "allow_pr_merge": false,
+      "allow_skill_autoinstall": false,
+      "require_all_security_scanners": false,
+      "budgets": {
+        "max_iterations": 5,
+        "max_same_failure_repeats": 2,
+        "max_wall_minutes": 30,
+        "max_diff_lines": 400
+      }
+    },
+    "patrol": {
+      "level": "L2",
+      "level_name": "Sentinel",
+      "description": "Supervised maintenance loops (CI triage, Playwright regressions, retro rule-graduation) stopping at Draft PR + Proof Bundle.",
+      "allow_write": true,
+      "allow_scratch_mocks": false,
+      "require_plan_ack": false,
+      "require_deletion_narrative": true,
+      "allow_push": false,
+      "allow_pr_merge": false,
+      "allow_skill_autoinstall": false,
+      "require_all_security_scanners": false,
+      "budgets": {
+        "max_iterations": 4,
+        "max_same_failure_repeats": 2,
+        "max_wall_minutes": 30,
+        "max_diff_lines": 350
+      }
+    },
+    "autonomous": {
+      "level": "L3",
+      "level_name": "Autopilot",
+      "description": "End-to-end autonomous delivery for solo/personal projects after Goal Package sign-off. Secret hygiene and workspace jails stay enforced.",
+      "allow_write": true,
+      "allow_scratch_mocks": true,
+      "require_plan_ack": false,
+      "require_deletion_narrative": false,
+      "allow_push": true,
+      "allow_pr_merge": true,
+      "allow_skill_autoinstall": false,
+      "require_all_security_scanners": false,
+      "budgets": {
+        "max_iterations": 6,
+        "max_same_failure_repeats": 2,
+        "max_wall_minutes": 45,
+        "max_diff_lines": 600
+      }
+    }
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "version": "6.0",
+  "checks": [
+    {
+      "id": "corp-vpn-qa-db",
+      "name": "Corporate VPN / Local QA Database Access",
+      "enabled": false,
+      "type": "tcp_or_http",
+      "target": "https://qa-internal.example.local/health",
+      "host": "",
+      "port": 5432,
+      "timeout_seconds": 4,
+      "failure_signatures": [
+        "403",
+        "ECONNREFUSED",
+        "ETIMEDOUT",
+        "ENOTFOUND",
+        "EHOSTUNREACH"
+      ],
+      "prompt_message": "QA database or internal host appears unreachable (403/timeout). Connect to Corporate VPN and reply 'connected' to resume QA."
+    }
+  ]
+}

@@ -1,0 +1,542 @@
+{
+  "version": "6.0",
+  "precedence": [
+    "Security & Correctness",
+    "UX & Design Craft",
+    "Minimalism & Simplicity"
+  ],
+  "ui_routing_policy": {
+    "design_system_and_dashboards": "ui-ux-pro-max",
+    "existing_ui_audit_and_polish": "impeccable",
+    "greenfield_art_direction_from_scratch": "taste",
+    "reference_url_or_screenshot_redesign": "hallmark",
+    "mutually_exclusive_pairs": [
+      [
+        "taste",
+        "hallmark"
+      ]
+    ]
+  },
+  "token_stack": {
+    "default_zero_daemon": [
+      "graphify",
+      "ponytail",
+      "rtk"
+    ],
+    "optional_proxy": "headroom"
+  },
+  "skills": [
+    {
+      "id": "loopcraft",
+      "name": "LoopCraft Micro-Kernel",
+      "tier": "core",
+      "bundled": true,
+      "domain": "orchestration",
+      "local_names": [
+        "loopcraft"
+      ],
+      "triggers": {
+        "globs": [],
+        "intents": []
+      },
+      "roles": [
+        "kernel"
+      ],
+      "note": "Core <2.9 KB orchestration kernel with terse replies and /loopcraft bare ablation mode."
+    },
+    {
+      "id": "security-appsec",
+      "name": "Local Defensive AppSec",
+      "tier": "core",
+      "bundled": true,
+      "domain": "security",
+      "local_names": [
+        "security-appsec"
+      ],
+      "triggers": {
+        "globs": [
+          "**/*auth*",
+          "**/*middleware*",
+          "**/*payment*",
+          "**/*webhook*",
+          "**/api/**",
+          "**/*.sql",
+          "**/Dockerfile*",
+          "**/*.tf"
+        ],
+        "intents": [
+          "auth",
+          "security",
+          "rbac",
+          "oauth",
+          "token",
+          "upload",
+          "payment",
+          "public",
+          "docker",
+          "iac",
+          "migration",
+          "idor"
+        ]
+      },
+      "roles": [
+        "studio",
+        "board",
+        "dev",
+        "reviewer"
+      ],
+      "note": "5-point STRIDE + brownfield Trivy/OSV/Opengrep ratcheting + negative authZ tests."
+    },
+    {
+      "id": "grill",
+      "name": "Grill (1-Question Intake)",
+      "tier": "core",
+      "bundled": true,
+      "domain": "discovery",
+      "local_names": [
+        "grill"
+      ],
+      "triggers": {
+        "globs": [],
+        "intents": [
+          "ambiguous",
+          "brainstorm",
+          "requirements",
+          "unclear",
+          "grill",
+          "idea",
+          "ticket"
+        ]
+      },
+      "roles": [
+        "studio"
+      ],
+      "note": "Interviews one sharp question at a time with a recommended default during Studio intake."
+    },
+    {
+      "id": "wildcard",
+      "name": "Wildcard Exploration",
+      "tier": "core",
+      "bundled": true,
+      "domain": "exploration",
+      "local_names": [
+        "wildcard"
+      ],
+      "triggers": {
+        "globs": [],
+        "intents": [
+          "wildcard",
+          "unconventional",
+          "surprise",
+          "fresh take",
+          "alternatives"
+        ]
+      },
+      "roles": [
+        "studio"
+      ],
+      "note": "Temporarily lifts template rules to propose 2-3 unconventional, high-craft options."
+    },
+    {
+      "id": "graphify",
+      "name": "Graphify Knowledge Graph",
+      "tier": "preset",
+      "presets": [
+        "fullstack",
+        "backend",
+        "lead",
+        "founder"
+      ],
+      "detect_signals": [
+        "multi-repo",
+        "python",
+        "node"
+      ],
+      "domain": "code-graph-tokens",
+      "local_names": [
+        "graphify"
+      ],
+      "triggers": {
+        "globs": [],
+        "intents": [
+          "multi-repo",
+          "architecture",
+          "explore",
+          "onboard",
+          "callers",
+          "refactor",
+          "impact",
+          "blast radius"
+        ]
+      },
+      "install": "npx skills add Graphify-Labs/graphify -g -y",
+      "roles": [
+        "triage",
+        "studio",
+        "dev"
+      ],
+      "note": "Local AST + docs knowledge graph to cut multi-repo exploration tokens."
+    },
+    {
+      "id": "ponytail",
+      "name": "Ponytail Simplicity Ladder",
+      "tier": "preset",
+      "presets": [
+        "fullstack",
+        "backend",
+        "frontend",
+        "lead"
+      ],
+      "detect_signals": [
+        "python",
+        "node",
+        "go"
+      ],
+      "domain": "token-simplicity",
+      "local_names": [
+        "ponytail"
+      ],
+      "triggers": {
+        "globs": [],
+        "intents": [
+          "feature",
+          "refactor",
+          "multi-file",
+          "api",
+          "service",
+          "component",
+          "review"
+        ]
+      },
+      "install": "npx skills add DietrichGebert/ponytail -g -y",
+      "roles": [
+        "dev",
+        "simplifier",
+        "reviewer"
+      ],
+      "note": "Minimizes code bloat and premature abstractions without cutting security or validation."
+    },
+    {
+      "id": "archify",
+      "name": "Archify Visual Diagrams",
+      "tier": "preset",
+      "presets": [
+        "fullstack",
+        "backend",
+        "lead",
+        "founder"
+      ],
+      "detect_signals": [
+        "multi-repo"
+      ],
+      "domain": "architecture-visuals",
+      "local_names": [
+        "archify"
+      ],
+      "triggers": {
+        "globs": [],
+        "intents": [
+          "architecture",
+          "diagram",
+          "coupling",
+          "system design",
+          "pr walkthrough",
+          "layers"
+        ]
+      },
+      "install": "npx skills add tt-a1i/archify -g -y",
+      "roles": [
+        "studio",
+        "board",
+        "qa"
+      ],
+      "note": "Offline interactive HTML architecture diagrams embedded into Proof Bundles."
+    },
+    {
+      "id": "supabase-postgres-best-practices",
+      "name": "Postgres & Migration Hygiene",
+      "tier": "stack",
+      "presets": [
+        "backend"
+      ],
+      "detect_signals": [
+        "postgres",
+        "django",
+        "prisma"
+      ],
+      "domain": "backend-db",
+      "local_names": [
+        "supabase-postgres-best-practices"
+      ],
+      "triggers": {
+        "globs": [
+          "**/*.sql",
+          "**/migrations/**",
+          "**/prisma/**",
+          "**/*model*",
+          "**/*repo*"
+        ],
+        "intents": [
+          "postgres",
+          "sql",
+          "migration",
+          "schema",
+          "index",
+          "rls",
+          "query",
+          "n+1",
+          "database"
+        ]
+      },
+      "install": "npx skills add supabase/agent-skills --skill supabase-postgres-best-practices -g -y",
+      "roles": [
+        "studio",
+        "dev"
+      ],
+      "note": "Auto-detected on SQL/Django/Prisma repos: indexing, RLS, and lock-safe migrations."
+    },
+    {
+      "id": "ui-ux-pro-max",
+      "name": "UI/UX Pro Max Design System",
+      "tier": "stack",
+      "presets": [
+        "frontend",
+        "founder"
+      ],
+      "detect_signals": [
+        "frontend"
+      ],
+      "domain": "frontend-system",
+      "local_names": [
+        "ui-ux-pro-max"
+      ],
+      "triggers": {
+        "globs": [
+          "**/*.tsx",
+          "**/*.jsx",
+          "**/*.vue",
+          "**/*.svelte"
+        ],
+        "intents": [
+          "design system",
+          "dashboard",
+          "palette",
+          "typography",
+          "app ui",
+          "tokens"
+        ]
+      },
+      "install": "npx skills add nextlevelbuilder/ui-ux-pro-max-skill -g -y",
+      "roles": [
+        "studio",
+        "dev"
+      ],
+      "note": "Auto-detected on React/Vue/Svelte repos: structured design tokens and dashboard layouts."
+    },
+    {
+      "id": "impeccable",
+      "name": "Impeccable UI Polish & Audit",
+      "tier": "stack",
+      "presets": [
+        "frontend"
+      ],
+      "detect_signals": [
+        "frontend"
+      ],
+      "domain": "frontend-polish",
+      "local_names": [
+        "impeccable"
+      ],
+      "triggers": {
+        "globs": [
+          "**/*.tsx",
+          "**/*.jsx",
+          "**/*.vue",
+          "**/*.svelte",
+          "**/*.css"
+        ],
+        "intents": [
+          "polish",
+          "audit",
+          "critique",
+          "fix ui",
+          "existing ui",
+          "a11y",
+          "slop"
+        ]
+      },
+      "install": "npx impeccable install",
+      "roles": [
+        "studio",
+        "dev",
+        "qa"
+      ],
+      "note": "Auto-detected on frontend repos: anti-slop visual critique, contrast, and a11y checks."
+    },
+    {
+      "id": "emil-design-eng",
+      "name": "Emil Design Engineering",
+      "tier": "optional",
+      "presets": [
+        "frontend"
+      ],
+      "detect_signals": [],
+      "domain": "frontend-microinteractions",
+      "local_names": [
+        "emil-design-eng"
+      ],
+      "triggers": {
+        "globs": [
+          "**/*.tsx",
+          "**/*.jsx",
+          "**/*.css"
+        ],
+        "intents": [
+          "animation",
+          "transition",
+          "micro-interaction",
+          "popover",
+          "modal",
+          "gesture"
+        ]
+      },
+      "install": "npx skills add emilkowalski/skills --skill emil-design-eng -g -y",
+      "roles": [
+        "dev"
+      ],
+      "note": "Optional: high-craft micro-interactions, easing curves, and perceived UI speed."
+    },
+    {
+      "id": "taste",
+      "name": "Taste Greenfield Art Direction",
+      "tier": "optional",
+      "presets": [
+        "founder"
+      ],
+      "detect_signals": [],
+      "domain": "frontend-art-direction-scratch",
+      "local_names": [
+        "design-taste-frontend",
+        "taste",
+        "taste-skill"
+      ],
+      "triggers": {
+        "globs": [
+          "**/*.html",
+          "**/*.tsx",
+          "**/*.jsx",
+          "**/*.css"
+        ],
+        "intents": [
+          "greenfield ui",
+          "art direction",
+          "from scratch",
+          "mock",
+          "visual direction",
+          "brand"
+        ]
+      },
+      "install": "npx skills add Leonxlnx/taste-skill -g -y",
+      "roles": [
+        "studio",
+        "dev"
+      ],
+      "note": "Optional: bold art direction when designing UI from scratch (mutually exclusive with hallmark)."
+    },
+    {
+      "id": "hallmark",
+      "name": "Hallmark Reference Redesign",
+      "tier": "optional",
+      "presets": [],
+      "detect_signals": [],
+      "domain": "frontend-art-direction-reference",
+      "local_names": [
+        "hallmark"
+      ],
+      "triggers": {
+        "globs": [
+          "**/*.html",
+          "**/*.tsx",
+          "**/*.jsx",
+          "**/*.css"
+        ],
+        "intents": [
+          "reference url",
+          "screenshot",
+          "landing page",
+          "redesign",
+          "clone style",
+          "study url",
+          "hand-made"
+        ]
+      },
+      "install": "npx skills add Nutlope/hallmark -g -y",
+      "roles": [
+        "studio",
+        "dev",
+        "qa"
+      ],
+      "note": "Optional: reference URL/screenshot study & landing-page redesigns (mutually exclusive with taste)."
+    },
+    {
+      "id": "humanizer",
+      "name": "Humanizer PR & Docs Writer",
+      "tier": "optional",
+      "presets": [
+        "lead"
+      ],
+      "detect_signals": [],
+      "domain": "writing-pr",
+      "local_names": [
+        "humanizer"
+      ],
+      "triggers": {
+        "globs": [
+          "**/*.md",
+          "**/docs/**"
+        ],
+        "intents": [
+          "pr description",
+          "rfc",
+          "adr",
+          "release notes",
+          "copy",
+          "docs",
+          "walkthrough"
+        ]
+      },
+      "install": "npx skills add blader/humanizer -g -y",
+      "roles": [
+        "delivery"
+      ],
+      "note": "Optional: strips AI writing tells from PR descriptions, RFCs, and release notes."
+    },
+    {
+      "id": "last30days",
+      "name": "Last 30 Days Ecosystem Radar",
+      "tier": "optional",
+      "presets": [],
+      "detect_signals": [],
+      "domain": "research",
+      "local_names": [
+        "last30days"
+      ],
+      "triggers": {
+        "globs": [],
+        "intents": [
+          "last 30 days",
+          "latest release",
+          "recent changes",
+          "ecosystem",
+          "trending",
+          "compare libraries"
+        ]
+      },
+      "install": "npx skills add mvanhorn/last30days-skill -g -y",
+      "roles": [
+        "studio"
+      ],
+      "note": "Optional: pulls recent community/release discussions from the past 30 days during research."
+    }
+  ]
+}
