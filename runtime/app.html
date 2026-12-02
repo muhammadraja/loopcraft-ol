@@ -1,267 +1,219 @@
 <!-- CONTENT -->
-<div class="app-shell">
-  <div id="sidebar-backdrop" class="sidebar-backdrop" onclick="closeMobileSidebar()"></div>
+<div class="canvas-wrap">
+  <main class="monolith" aria-label="LoopCraft Mission Control">
 
-  <aside id="sidebar" class="sidebar" aria-label="Primary Navigation">
-    <div class="sidebar-top">
-      <div class="sidebar-toggle-row">
-        <button id="sidebar-toggle" class="sidebar-icon-btn" type="button" onclick="toggleSidebar()" aria-expanded="true" aria-label="Toggle Sidebar" data-tooltip="Toggle Sidebar (⌘\)">
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <line x1="4" y1="6.5" x2="20" y2="6.5"></line>
-            <line x1="4" y1="12" x2="20" y2="12"></line>
-            <line x1="4" y1="17.5" x2="20" y2="17.5"></line>
-          </svg>
-        </button>
-      </div>
-
-      <div class="sidebar-brand">
-        <div class="brand-logo-wrap">
-          <img src="/logo.svg" alt="LoopCraft" class="brand-logo" width="30" height="30" />
-        </div>
-        <div class="brand-copy">
-          <div class="wordmark"><span>Loop</span><span class="craft">Craft</span><span class="dot"></span></div>
-          <div class="brand-sub">ORCHESTRATION LAYER</div>
+    <!-- TOP BAR: Sloped Bright Brand Tab + Dark Frosted Nav Channel + 3-Icon Theme Switcher -->
+    <header class="folder-top">
+      <div class="brand-tab-wrap">
+        <div class="brand-tab">
+          <img src="/logo.svg" alt="LoopCraft" class="brand-logo" width="28" height="28" />
+          <div class="brand-copy">
+            <div class="wordmark"><span>Loop</span><span class="craft">Craft</span><span class="dot"></span></div>
+            <div class="brand-sub">ORCHESTRATION LAYER</div>
+          </div>
+          <select id="enclave-select" class="enclave-pill" onchange="selectEnclave(this.value)" aria-label="Active Enclave"></select>
         </div>
       </div>
 
-      <nav class="sidebar-nav" role="tablist">
-        <button class="nav-item active" type="button" data-view="dashboard" data-tooltip="Overview Dashboard" onclick="switchView('dashboard', this)">
-          <span class="nav-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24">
-              <rect x="3" y="3" width="8" height="8" rx="1.8"></rect>
-              <rect x="13" y="3" width="8" height="5" rx="1.8"></rect>
-              <rect x="13" y="10" width="8" height="11" rx="1.8"></rect>
-              <rect x="3" y="13" width="8" height="8" rx="1.8"></rect>
-            </svg>
-          </span>
-          <span class="nav-label">Overview</span>
-        </button>
-        <button class="nav-item" type="button" data-view="board" data-tooltip="Kanban Board" onclick="switchView('board', this)">
-          <span class="nav-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24">
-              <rect x="3" y="4" width="18" height="16" rx="2.5"></rect>
-              <line x1="9" y1="4" x2="9" y2="20"></line>
-              <line x1="15" y1="4" x2="15" y2="20"></line>
-            </svg>
-          </span>
-          <span class="nav-label">Board</span>
-          <span id="nav-board-count" class="mc-tab-badge">0</span>
-        </button>
-        <button class="nav-item" type="button" data-view="onboarding" data-tooltip="Guided Setup" onclick="switchView('onboarding', this)">
-          <span class="nav-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24">
-              <circle cx="12" cy="12" r="8.5"></circle>
-              <polygon points="15.5 8.5 13.5 13.5 8.5 15.5 10.5 10.5 15.5 8.5"></polygon>
-            </svg>
-          </span>
-          <span class="nav-label">Guided Setup</span>
-        </button>
-        <button class="nav-item" type="button" data-view="skills" data-tooltip="Skills Matrix" onclick="switchView('skills', this)">
-          <span class="nav-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24">
-              <rect x="3" y="3" width="7.5" height="7.5" rx="1.5"></rect>
-              <rect x="13.5" y="3" width="7.5" height="7.5" rx="1.5"></rect>
-              <rect x="3" y="13.5" width="7.5" height="7.5" rx="1.5"></rect>
-              <rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.5"></rect>
-            </svg>
-          </span>
-          <span class="nav-label">Skills Matrix</span>
-        </button>
-        <button class="nav-item" type="button" data-view="brain" data-tooltip="Enclave Brain" onclick="switchView('brain', this)">
-          <span class="nav-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24">
-              <path d="M5 4.5h11a2 2 0 0 1 2 2V19.5H7a2 2 0 0 1-2-2V4.5Z"></path>
-              <path d="M9 9h6"></path>
-              <path d="M9 13h4"></path>
-            </svg>
-          </span>
-          <span class="nav-label">Enclave Brain</span>
-        </button>
-      </nav>
-    </div>
+      <div class="top-channel">
+        <nav class="folder-nav" role="tablist" aria-label="Primary Navigation">
+          <button class="nav-item active" type="button" data-view="dashboard" onclick="switchView('dashboard', this)">
+            <span class="nav-label">Overview</span>
+          </button>
+          <button class="nav-item" type="button" data-view="board" onclick="switchView('board', this)">
+            <span class="nav-label">Board</span>
+            <span id="nav-board-count" class="nav-count">0</span>
+          </button>
+          <button class="nav-item" type="button" data-view="brain" onclick="switchView('brain', this)">
+            <span class="nav-label">Brain</span>
+          </button>
+          <button class="nav-item" type="button" data-view="onboarding" onclick="switchView('onboarding', this)">
+            <span class="nav-label">Studio</span>
+          </button>
+        </nav>
 
-    <div class="sidebar-dock">
-      <div class="dock-expanded">
-        <button id="dock-update-btn" class="btn update-pill" type="button" style="display:none" onclick="applyAppUpdate()">
-          <span id="dock-update-label">Update Available</span>
-          <span style="font-family:var(--font-mono);font-size:.7rem">↑</span>
-        </button>
-        <div>
-          <span class="dock-label">ACTIVE ENCLAVE</span>
-          <select id="enclave-select" onchange="selectEnclave(this.value)" aria-label="Active Enclave"></select>
-        </div>
-        <div class="dock-pills">
+        <div class="top-utilities">
+          <button id="dock-update-btn" class="btn update-pill" type="button" style="display:none" onclick="applyAppUpdate()">
+            <span id="dock-update-label">Update Available</span>
+            <span class="mono">↑</span>
+          </button>
           <span id="hdr-profile" class="pill secondary">governed (L1)</span>
           <span id="hdr-sec" class="pill ok"><span class="pulse-dot"></span>OSS Sec 4/4</span>
+
+          <div class="theme-switcher" role="group" aria-label="Theme Mode">
+            <button type="button" class="theme-icon-btn active" data-theme-btn="dark" aria-pressed="true" title="Dark theme" aria-label="Dark theme" onclick="setThemeMode('dark')">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11Z"></path></svg>
+            </button>
+            <button type="button" class="theme-icon-btn" data-theme-btn="light" aria-pressed="false" title="Light theme" aria-label="Light theme" onclick="setThemeMode('light')">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"></circle><path d="M12 3v2M12 19v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M3 12h2M19 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"></path></svg>
+            </button>
+            <button type="button" class="theme-icon-btn" data-theme-btn="system" aria-pressed="false" title="System theme" aria-label="System theme" onclick="setThemeMode('system')">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4.5" width="18" height="12" rx="2"></rect><line x1="8" y1="20" x2="16" y2="20"></line><line x1="12" y1="16.5" x2="12" y2="20"></line></svg>
+            </button>
+          </div>
+
+          <button class="cmd-btn" type="button" onclick="openCmdModal()" title="Quick Actions (⌘K)">⌘K</button>
         </div>
-        <div class="theme-seg" role="group" aria-label="Theme Mode">
-          <button data-theme-btn="dark" class="active" onclick="setThemeMode('dark')">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11Z"></path></svg>
-            <span>Dark</span>
-          </button>
-          <button data-theme-btn="light" onclick="setThemeMode('light')">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"></circle><path d="M12 3v2M12 19v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M3 12h2M19 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"></path></svg>
-            <span>Light</span>
-          </button>
-          <button data-theme-btn="system" onclick="setThemeMode('system')">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4.5" width="18" height="12" rx="2"></rect><line x1="8" y1="20" x2="16" y2="20"></line><line x1="12" y1="16.5" x2="12" y2="20"></line></svg>
-            <span>System</span>
-          </button>
-        </div>
-        <button class="btn dock-cmd-btn" type="button" onclick="openCmdModal()" title="Quick Actions (⌘K)">
-          <span>Quick Actions</span>
-          <span class="muted" style="font-family:var(--font-mono);font-size:.73rem">⌘K</span>
-        </button>
       </div>
+    </header>
 
-      <div class="dock-collapsed">
-        <button id="dock-enclave-btn" class="sidebar-icon-btn" type="button" onclick="focusEnclavePicker()" aria-label="Active Enclave" data-tooltip="Active Enclave">
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M3 7.5A2.5 2.5 0 0 1 5.5 5H10l2 2.5h6.5A2.5 2.5 0 0 1 21 10v7.5A2.5 2.5 0 0 1 18.5 20h-13A2.5 2.5 0 0 1 3 17.5v-10Z"></path>
-          </svg>
-        </button>
-        <button id="dock-theme-btn" class="sidebar-icon-btn" type="button" onclick="cycleThemeMode()" aria-label="Cycle Theme" data-theme-icon="dark" data-tooltip="Theme: Dark">
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11Z"></path>
-          </svg>
-        </button>
-        <button id="dock-cmd-btn" class="sidebar-icon-btn" type="button" onclick="openCmdModal()" aria-label="Quick Actions" data-tooltip="Quick Actions (⌘K)">
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M18 3a3 3 0 0 0-3 3v12a3 3 0 0 0 3 3 3 3 0 0 0 3-3 3 3 0 0 0-3-3H6a3 3 0 0 0-3 3 3 3 0 0 0 3 3 3 3 0 0 0 3-3V6a3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3h12a3 3 0 0 0 3-3 3 3 0 0 0-3-3Z"></path>
-          </svg>
-        </button>
-      </div>
-    </div>
-  </aside>
+    <!-- 0. MISSION CONTROL OVERVIEW (DEFAULT HOME) -->
+    <section id="view-dashboard" class="view active" aria-label="Mission Control Overview">
 
-  <div class="main-wrap">
-    <div class="mobile-bar">
-      <div style="display:flex;align-items:center;gap:10px">
-        <button id="mobile-menu-btn" class="sidebar-icon-btn" type="button" onclick="openMobileSidebar()" aria-label="Open Navigation">
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <line x1="4" y1="6.5" x2="20" y2="6.5"></line>
-            <line x1="4" y1="12" x2="20" y2="12"></line>
-            <line x1="4" y1="17.5" x2="20" y2="17.5"></line>
-          </svg>
-        </button>
-        <img src="/logo.svg" alt="LoopCraft" class="brand-logo" width="28" height="28" />
-        <div class="wordmark"><span>Loop</span><span class="craft">Craft</span></div>
-      </div>
-      <button class="btn ghost" type="button" onclick="openCmdModal()" style="font-family:var(--font-mono);font-size:.75rem">⌘K</button>
-    </div>
+      <!-- BAND 1: Bright Frosted Smart Intake Slab Left + Dark Obsidian Velocity Window Right -->
+      <div class="band-1">
+        <div id="mc-card-intake" class="paper-sheet band-1-sheet">
+          <div class="sheet-head">
+            <div>
+              <h1 class="sheet-title" id="mc-title">Mission Control</h1>
+              <p class="sheet-sub" id="mc-sub">Cross-harness telemetry, flow velocity, session sensing &amp; smart intake</p>
+            </div>
+            <div class="controls">
+              <span id="top-sensing-pill" class="pill secondary" style="display:none"></span>
+              <span class="pill obsidian-badge" id="intake-enclave-badge">enclave: default</span>
+            </div>
+          </div>
 
-    <main class="main">
-      <!-- 0. MISSION CONTROL DASHBOARD (DEFAULT HOME) -->
-      <section id="view-dashboard" class="view active">
-        <div class="board-head">
           <div>
-            <div class="section-title" id="mc-title">Mission Control</div>
-            <div class="muted" id="mc-sub">Cross-harness telemetry, flow velocity, session sensing &amp; smart intake</div>
+            <div class="mc-intake-row">
+              <input id="smart-intake-input" placeholder="e.g., Fix Stripe webhook retry timeout in platform (P1) using claude" onkeydown="if(event.key==='Enter')submitSmartIntake()" aria-label="Smart intake prompt" />
+              <button id="smart-intake-btn" class="btn primary" type="button" onclick="submitSmartIntake()">Auto-Route &amp; Create</button>
+            </div>
+            <div class="mc-chip-row" style="margin-top:9px">
+              <button class="mc-prompt-chip" type="button" onclick="fillIntakePrompt('Fix auth token expiry regression on login (P1)')">Fix auth token expiry (P1)</button>
+              <button class="mc-prompt-chip" type="button" onclick="fillIntakePrompt('Security audit on webhook signature validation using claude')">Security audit on webhooks</button>
+              <button class="mc-prompt-chip" type="button" onclick="fillIntakePrompt('Add keyboard shortcuts help overlay to dashboard')">Add keyboard shortcuts overlay</button>
+            </div>
+            <div id="smart-intake-result" style="display:none;margin-top:10px"></div>
+          </div>
+
+          <div class="band-1-footer">
+            <div class="mini-stats">
+              <div class="mini-stat-item"><span>Spend</span><strong id="mc-mini-spend">$0.00</strong></div>
+              <div class="mini-stat-item"><span>Open</span><strong id="mc-mini-open">0</strong></div>
+              <div class="mini-stat-item"><span>RTK saved</span><strong id="mc-mini-saved">0%</strong></div>
+            </div>
+            <button class="btn dark-pill" type="button" onclick="openTicketModal()">+ Quick Ticket</button>
+          </div>
+        </div>
+
+        <div id="mc-card-tokens" class="obsidian-panel band-1-chart">
+          <div class="mc-card-head" style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+            <div>
+              <h2 class="section-title" style="margin:0;font-size:1.05rem;color:#F4F7FB">AI Fleet Velocity &amp; Spend</h2>
+            </div>
+            <span id="mc-tokens-badge" class="pill secondary">Live telemetry</span>
+          </div>
+          <div id="mc-tokens-body" style="display:flex;flex-direction:column;gap:12px"></div>
+        </div>
+      </div>
+
+      <!-- BAND 2: Bright Frosted Folder-Tab Delivery Pipeline + 4 Dark Obsidian Harness Tiles -->
+      <div class="band-2">
+        <div id="mc-card-flow" class="pipeline-wrap">
+          <div class="folder-ear" aria-hidden="true"></div>
+          <div class="paper-sheet pipeline-sheet">
+            <div style="display:flex;align-items:baseline;justify-content:space-between;gap:10px">
+              <div>
+                <h2 style="margin:0;font-size:17px;font-weight:700;color:var(--paper-ink)">Delivery Pipeline</h2>
+                <div class="muted" id="mc-flow-sub">0 of 0 tickets completed</div>
+              </div>
+              <span class="mono num" id="mc-flow-pct" style="font-size:28px;font-weight:700;letter-spacing:-0.03em;color:var(--paper-ink)">0%</span>
+            </div>
+            <div id="mc-flow-body" style="display:flex;flex-direction:column;gap:10px"></div>
+          </div>
+        </div>
+
+        <div id="mc-harness-grid" class="harness-grid" role="group" aria-label="Cross-Harness Telemetry & Filter">
+          <div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div>
+        </div>
+      </div>
+
+      <!-- BAND 3: Bright Frosted Lower Shelf Housing Staggered Obsidian Signal Windows -->
+      <section class="paper-sheet lower-shelf" aria-label="Live Session Sensing and Adaptive Governance">
+        <div class="shelf-head">
+          <div>
+            <h2 style="margin:0;font-size:18px;font-weight:700;color:var(--paper-ink)">Live Session Sensing &amp; Adaptive Governance</h2>
+            <p class="muted" id="shelf-filter-caption" style="margin:2px 0 0">Cross-harness events, repository momentum, and adaptive operator focus</p>
           </div>
           <div class="controls">
-            <span id="top-sensing-pill" class="pill secondary" style="display:none"></span>
             <button class="btn" type="button" onclick="refreshState(true)">↻ Refresh Sensing</button>
-            <button class="btn primary" type="button" onclick="openTicketModal()">+ Quick Ticket</button>
+            <button class="btn dark-pill" id="adaptive-slot-toggle" type="button" onclick="toggleAdaptiveSlot()">Adaptive Slot ↻</button>
           </div>
         </div>
 
-        <!-- Card 5: Quick Command / Smart Intake -->
-        <div id="mc-card-intake" class="mc-hero-card glass">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
-            <div>
-              <div class="tid">QUICK COMMAND · SMART INTAKE</div>
-              <div class="muted">Describe work in natural language — auto-infers priority, type, target repo &amp; board lane.</div>
-            </div>
-            <span class="pill accent" id="intake-enclave-badge">default</span>
-          </div>
-          <div class="mc-intake-row">
-            <input id="smart-intake-input" placeholder="e.g., Fix Stripe webhook retry timeout in platform (P1) using claude" onkeydown="if(event.key==='Enter')submitSmartIntake()" />
-            <button id="smart-intake-btn" class="btn primary" type="button" onclick="submitSmartIntake()">Auto-Route &amp; Create</button>
-          </div>
-          <div class="mc-chip-row">
-            <button class="mc-prompt-chip" type="button" onclick="fillIntakePrompt('Fix auth token expiry regression on login (P1)')">Fix auth token expiry (P1)</button>
-            <button class="mc-prompt-chip" type="button" onclick="fillIntakePrompt('Security audit on webhook signature validation using claude')">Security audit on webhooks</button>
-            <button class="mc-prompt-chip" type="button" onclick="fillIntakePrompt('Add keyboard shortcuts help overlay to dashboard')">Add keyboard shortcuts overlay</button>
-          </div>
-          <div id="smart-intake-result" style="display:none;margin-top:10px"></div>
-        </div>
-
-        <div class="mc-grid">
-          <!-- Card 1: Tokens, Velocity & Spend -->
-          <div id="mc-card-tokens" class="mc-card glass mc-span-7">
-            <div class="mc-card-head">
-              <div>
-                <div class="tid">TOKENS, VELOCITY &amp; SPEND</div>
-                <h3 class="mc-card-title">Cross-Harness Usage &amp; Savings</h3>
-              </div>
-              <span id="mc-tokens-badge" class="pill secondary">Live telemetry</span>
-            </div>
-            <div id="mc-tokens-body"></div>
-          </div>
-
-          <!-- Card 2: Completion & Board Flow -->
-          <div id="mc-card-flow" class="mc-card glass mc-span-5">
-            <div class="mc-card-head">
-              <div>
-                <div class="tid">COMPLETION &amp; BOARD FLOW</div>
-                <h3 class="mc-card-title">Delivery Pipeline</h3>
-              </div>
-              <button class="btn" type="button" style="padding:5px 10px;font-size:.78rem" onclick="switchView('board')">Board →</button>
-            </div>
-            <div id="mc-flow-body"></div>
-          </div>
-
-          <!-- Card 3: Session CV Feed -->
-          <div id="mc-card-sessions" class="mc-card glass mc-span-7">
-            <div class="mc-card-head">
-              <div>
-                <div class="tid">SESSION CV FEED · SMART SENSING</div>
-                <h3 class="mc-card-title">Recent IDE / CLI Sessions</h3>
-              </div>
+        <div class="stagger-grid">
+          <!-- Column 1: Session CV Feed -->
+          <div id="mc-card-sessions" class="stagger-col">
+            <div class="col-header">
+              <span class="col-heading">Session CV</span>
               <span id="mc-sessions-badge" class="pill accent">0 untracked</span>
             </div>
-            <div id="mc-sessions-body"></div>
+            <div class="dark-window">
+              <div id="mc-sessions-body"></div>
+            </div>
           </div>
 
-          <!-- Card 4: Stalled-Project "Let's Get This Done" Nudge -->
-          <div id="mc-card-stalled" class="mc-card glass mc-span-5">
-            <div class="mc-card-head">
-              <div>
-                <div class="tid">MOMENTUM CHECK</div>
-                <h3 class="mc-card-title">Let's Get This Done</h3>
-              </div>
+          <!-- Column 2 (Offset downward): Momentum Check / Stalled Projects -->
+          <div id="mc-card-stalled" class="stagger-col offset">
+            <div class="col-header">
+              <span class="col-heading">Momentum Check</span>
               <span id="mc-stalled-badge" class="pill secondary">0 stalled</span>
             </div>
-            <div id="mc-stalled-body"></div>
+            <div class="dark-window">
+              <div id="mc-stalled-body"></div>
+            </div>
+          </div>
+
+          <!-- Column 3: Adaptive Gate <-> Suggested Next Action -->
+          <div id="mc-card-adaptive" class="stagger-col">
+            <div class="col-header">
+              <span class="col-heading" id="smart-slot-label">Active Gate</span>
+              <span class="pill accent" id="smart-slot-badge">Live</span>
+            </div>
+            <div class="dark-window">
+              <div id="mc-adaptive-body"></div>
+            </div>
           </div>
         </div>
       </section>
+    </section>
 
-      <!-- 1. KANBAN BOARD VIEW -->
-      <section id="view-board" class="view">
+    <!-- 1. KANBAN BOARD VIEW -->
+    <section id="view-board" class="view" aria-label="Kanban Board">
+      <div class="paper-sheet subview-sheet">
         <div class="board-head">
           <div>
             <div class="section-title" id="board-title">Enclave Board</div>
             <div class="muted" id="board-sub">Loading workspace state…</div>
           </div>
           <div class="controls">
-            <button class="btn" onclick="openColModal()">+ Customize Columns</button>
-            <button class="btn primary" onclick="openTicketModal()">+ New Ticket</button>
+            <button id="board-filter-chip" class="btn active-filter" type="button" style="display:none" onclick="toggleHarnessFilter(ACTIVE_HARNESS_FILTER)">Clear filter</button>
+            <button class="btn" type="button" onclick="openColModal()">+ Customize Columns</button>
+            <button class="btn primary" type="button" onclick="openTicketModal()">+ New Ticket</button>
           </div>
         </div>
         <div id="kanban-grid" class="kanban">
           <div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div>
         </div>
-      </section>
+      </div>
+    </section>
 
-      <!-- 2. DYNAMIC STEPPED ONBOARDING & PERSONAS -->
-      <section id="view-onboarding" class="view">
+    <!-- 2. STUDIO: WORKSPACE, PERSONA & GOVERNANCE -->
+    <section id="view-onboarding" class="view" aria-label="Studio Workspace and Persona Setup">
+      <div class="paper-sheet subview-sheet">
         <div class="board-head">
           <div>
-            <div class="section-title">Dynamic Workspace &amp; Persona Setup</div>
-            <div class="muted">Configure extra enclaves or roles anytime — LoopCraft scans your folder stack and calibrates governance automatically.</div>
+            <div class="section-title">Studio — Workspace &amp; Persona Setup</div>
+            <div class="muted">Configure enclaves, roles, or selective skills anytime — LoopCraft scans your stack automatically.</div>
           </div>
-          <a class="btn" href="/?mode=installer">Open Full Installer Wizard</a>
+          <div class="controls">
+            <div class="studio-subtabs">
+              <button class="btn active-filter" type="button" onclick="switchView('onboarding')">Workspace &amp; Roles</button>
+              <button class="btn" type="button" onclick="switchView('skills')">Skills Matrix</button>
+            </div>
+            <a class="btn" href="/?mode=installer">Open Full Installer Wizard</a>
+          </div>
         </div>
 
         <div class="stepper">
@@ -280,11 +232,11 @@
         </div>
 
         <!-- Step 1 -->
-        <div id="wiz-step-1" class="panel-box glass">
-          <h3>1. Choose Target Workspace Folder</h3>
-          <p class="muted">Pick a discovered project folder below, browse natively, or paste any path. LoopCraft filters out linked git worktrees and detects your stack.</p>
+        <div id="wiz-step-1" class="dark-window">
+          <h3 style="margin:0">1. Choose Target Workspace Folder</h3>
+          <p class="muted" style="margin:0">Pick a discovered project folder below, browse natively, or paste any path. LoopCraft separates linked git worktrees automatically.</p>
           <div id="candidate-cards" class="choice-grid"></div>
-          <div class="grid-2" style="margin-top:10px">
+          <div class="grid-2" style="margin-top:6px">
             <div class="field">
               <label>Workspace Directory Path</label>
               <div style="display:flex;gap:8px;align-items:center">
@@ -297,7 +249,7 @@
               <input id="enc-name" placeholder="e.g., acme-app or work-main" />
             </div>
           </div>
-          <div id="live-scan-box" class="glass-sub" style="padding:10px 14px;border-radius:12px;margin-bottom:14px">
+          <div id="live-scan-box" class="glass-sub" style="padding:10px 14px;border-radius:12px">
             <span class="muted">Select or enter a folder to inspect repository topology &amp; stack signals.</span>
           </div>
           <div style="display:flex;justify-content:flex-end">
@@ -306,22 +258,22 @@
         </div>
 
         <!-- Step 2 -->
-        <div id="wiz-step-2" class="panel-box glass" style="display:none">
-          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:6px">
+        <div id="wiz-step-2" class="dark-window" style="display:none">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
             <h3 style="margin:0">2. Who Is Installing? Pick Your Role</h3>
             <button type="button" id="new-role-btn" class="btn" onclick="startNewRole()">+ New Role</button>
           </div>
-          <p class="muted">Saved in <code>~/.loopcraft/user/persona.json</code> and inherited across sessions. Switch, edit, or add roles anytime.</p>
-          <div id="roles-list" style="margin-bottom:12px"></div>
-          <div class="glass-sub" style="padding:12px 14px;border-radius:12px;margin-bottom:12px">
+          <p class="muted" style="margin:0">Saved in <code>~/.loopcraft/user/persona.json</code> and inherited across sessions. Switch, edit, or add roles anytime.</p>
+          <div id="roles-list"></div>
+          <div class="glass-sub" style="padding:12px 14px;border-radius:12px">
             <div class="tid" style="margin-bottom:6px">CREATE ROLE WITH AI</div>
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
               <input id="app-ai-role-prompt" style="flex:1;min-width:220px" placeholder="Describe any role, e.g., CEO managing product strategy, engineering priorities, and release readiness" />
-              <button type="button" id="app-ai-role-btn" class="btn" onclick="generateAppRoleWithAI()">Generate Role with AI ✨</button>
+              <button type="button" id="app-ai-role-btn" class="btn" onclick="generateAppRoleWithAI()">Generate Role with AI</button>
             </div>
-            <div id="app-ai-role-preview" style="display:none;margin-top:10px;font-size:.82rem"></div>
+            <div id="app-ai-role-preview" style="display:none;margin-top:10px;font-size:13px"></div>
           </div>
-          <div id="role-form-status" class="muted" style="margin-bottom:8px;font-family:var(--font-mono);font-size:.76rem"></div>
+          <div id="role-form-status" class="muted mono" style="font-size:12px"></div>
           <div id="archetype-cards" class="choice-grid"></div>
           <div class="grid-2">
             <div class="field">
@@ -350,9 +302,9 @@
         </div>
 
         <!-- Step 3 -->
-        <div id="wiz-step-3" class="panel-box glass" style="display:none">
-          <h3>3. Governance Posture &amp; Team Guardrails</h3>
-          <p class="muted">Defaults to <strong>L1: Steward (Governed)</strong> so day-job repos remain protected by human sign-off and Deletion Narratives.</p>
+        <div id="wiz-step-3" class="dark-window" style="display:none">
+          <h3 style="margin:0">3. Governance Posture &amp; Team Guardrails</h3>
+          <p class="muted" style="margin:0">Defaults to <strong>L1: Steward (Governed)</strong> so day-job repos remain protected by human sign-off and Deletion Narratives.</p>
           <div id="profile-cards" class="choice-grid">
             <div class="choice-card" data-prof="observer" onclick="pickProfile('observer', this)">
               <div class="tid">L0 · SCOUT</div>
@@ -385,31 +337,39 @@
             </div>
           </div>
 
-          <div style="display:flex;justify-content:space-between;margin-top:16px">
+          <div style="display:flex;justify-content:space-between;margin-top:8px">
             <button class="btn" onclick="goWizardStep(2)">← Back</button>
             <button id="save-setup-btn" class="btn primary" onclick="completeSetup()">Save Persona &amp; Bind Enclave</button>
           </div>
         </div>
-      </section>
+      </div>
+    </section>
 
-      <!-- 3. SELECTIVE SKILLS MATRIX -->
-      <section id="view-skills" class="view">
+    <!-- 3. SELECTIVE SKILLS MATRIX (Studio Sub-View) -->
+    <section id="view-skills" class="view" aria-label="Studio Skills Matrix">
+      <div class="paper-sheet subview-sheet">
         <div class="board-head">
           <div>
-            <div class="section-title">Selective Skill Matrix</div>
+            <div class="section-title">Studio — Selective Skill Matrix</div>
             <div id="skills-sub" class="muted">Tailored to your role and repository stack signals.</div>
           </div>
           <div class="controls">
+            <div class="studio-subtabs">
+              <button class="btn" type="button" onclick="switchView('onboarding')">Workspace &amp; Roles</button>
+              <button class="btn active-filter" type="button" onclick="switchView('skills')">Skills Matrix</button>
+            </div>
             <button class="btn active-filter" data-skill-filter="all" onclick="filterSkills('all', this)">All</button>
             <button class="btn" data-skill-filter="recommended" onclick="filterSkills('recommended', this)">Recommended</button>
             <button class="btn" data-skill-filter="installed" onclick="filterSkills('installed', this)">Installed</button>
           </div>
         </div>
         <div id="skills-grid" class="grid-3"></div>
-      </section>
+      </div>
+    </section>
 
-      <!-- 4. ENCLAVE BRAIN -->
-      <section id="view-brain" class="view">
+    <!-- 4. ENCLAVE BRAIN -->
+    <section id="view-brain" class="view" aria-label="Enclave Brain">
+      <div class="paper-sheet subview-sheet">
         <div class="board-head">
           <div>
             <div class="section-title">Enclave Memory &amp; Governance Brain</div>
@@ -421,25 +381,25 @@
           </div>
         </div>
         <div class="grid-2">
-          <div class="panel-box glass">
-            <h3>Architectural Decisions (decisions.md)</h3>
-            <textarea id="brain-decisions" rows="12" style="font-family:var(--font-mono);font-size:.8rem"></textarea>
+          <div class="dark-window brain-obsidian">
+            <h3 style="margin:0">Architectural Decisions (decisions.md)</h3>
+            <textarea id="brain-decisions" rows="11" class="mono" style="font-size:12.5px"></textarea>
           </div>
-          <div class="panel-box glass">
-            <h3>Domain Glossary &amp; Team Conventions</h3>
-            <div class="field"><label>glossary.md</label><textarea id="brain-glossary" rows="5" style="font-family:var(--font-mono);font-size:.8rem"></textarea></div>
-            <div class="field"><label>conventions.md</label><textarea id="brain-conventions" rows="5" style="font-family:var(--font-mono);font-size:.8rem"></textarea></div>
+          <div class="dark-window brain-obsidian">
+            <h3 style="margin:0">Domain Glossary &amp; Team Conventions</h3>
+            <div class="field"><label>glossary.md</label><textarea id="brain-glossary" rows="4" class="mono" style="font-size:12.5px"></textarea></div>
+            <div class="field" style="margin-bottom:0"><label>conventions.md</label><textarea id="brain-conventions" rows="4" class="mono" style="font-size:12.5px"></textarea></div>
           </div>
         </div>
-        <div class="panel-box glass" style="margin-top:4px">
-          <h3>Completion &amp; Enclave History (history.jsonl)</h3>
+        <div class="dark-window brain-obsidian">
+          <h3 style="margin:0">Completion &amp; Enclave History (history.jsonl)</h3>
           <div id="brain-history" class="mc-feed-list" style="max-height:220px"></div>
         </div>
-      </section>
-    </main>
+      </div>
+    </section>
+  </main>
 
-    <footer class="lc-footer">Developed with <span class="lc-heart" aria-label="love">♥</span> by <a href="https://github.com/muhammadraja" target="_blank" rel="noopener noreferrer">muhammadraja</a></footer>
-  </div>
+  <footer class="lc-footer">Developed with <span class="lc-heart" aria-label="love">♥</span> by <a href="https://github.com/muhammadraja" target="_blank" rel="noopener noreferrer">muhammadraja</a></footer>
 </div>
 
 <!-- Ticket Composer Modal -->
@@ -543,6 +503,8 @@
 let STATE = null;
 let CURRENT_ENCLAVE = localStorage.getItem('loopcraft-enclave') || "";
 let ACTIVE_TICKET_ID = "";
+let ACTIVE_HARNESS_FILTER = "";
+let ADAPTIVE_SLOT_OVERRIDE = null; // null | 'gate' | 'next'
 let SKILL_FILTER = "all";
 let SELECTED_ARCHETYPE = "fullstack";
 let EDITING_ROLE_ID = "";
@@ -558,71 +520,27 @@ COMMANDS.unshift(
   { label: 'Go to Overview (Mission Control Dashboard)', run: () => { closeModal('cmd-modal'); switchView('dashboard'); } },
   { label: 'Go to Kanban Board', run: () => { closeModal('cmd-modal'); switchView('board'); } },
   { label: 'New Ticket', run: () => { closeModal('cmd-modal'); openTicketModal(); } },
-  { label: 'Toggle Sidebar (⌘\\)', run: () => { closeModal('cmd-modal'); toggleSidebar(); } },
-  { label: 'Open Guided Workspace & Persona Setup', run: () => { closeModal('cmd-modal'); switchView('onboarding'); } },
-  { label: 'Open Selective Skills Matrix', run: () => { closeModal('cmd-modal'); switchView('skills'); } },
+  { label: 'Open Studio — Workspace & Persona Setup', run: () => { closeModal('cmd-modal'); switchView('onboarding'); } },
+  { label: 'Open Studio — Selective Skills Matrix', run: () => { closeModal('cmd-modal'); switchView('skills'); } },
   { label: 'Edit Enclave Brain (decisions.md)', run: () => { closeModal('cmd-modal'); switchView('brain'); } }
 );
-
-function applySidebarState(collapsed) {
-  const sb = document.getElementById('sidebar');
-  const toggleBtn = document.getElementById('sidebar-toggle');
-  if (!sb) return;
-  sb.classList.toggle('collapsed', Boolean(collapsed));
-  if (toggleBtn) toggleBtn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
-}
-function openMobileSidebar() {
-  document.getElementById('sidebar')?.classList.add('mobile-open');
-  document.getElementById('sidebar-backdrop')?.classList.add('open');
-}
-function closeMobileSidebar() {
-  document.getElementById('sidebar')?.classList.remove('mobile-open');
-  document.getElementById('sidebar-backdrop')?.classList.remove('open');
-}
-function toggleSidebar() {
-  if (window.innerWidth <= 860) {
-    const isOpen = document.getElementById('sidebar')?.classList.contains('mobile-open');
-    if (isOpen) closeMobileSidebar();
-    else openMobileSidebar();
-    return;
-  }
-  const next = !document.getElementById('sidebar')?.classList.contains('collapsed');
-  localStorage.setItem('loopcraft-sidebar', next ? 'collapsed' : 'expanded');
-  applySidebarState(next);
-}
-function focusEnclavePicker() {
-  if (window.innerWidth <= 860) openMobileSidebar();
-  else {
-    localStorage.setItem('loopcraft-sidebar', 'expanded');
-    applySidebarState(false);
-  }
-  setTimeout(() => document.getElementById('enclave-select')?.focus(), 140);
-}
-applySidebarState(localStorage.getItem('loopcraft-sidebar') === 'collapsed');
-
-document.addEventListener('keydown', e => {
-  if ((e.metaKey || e.ctrlKey) && (e.key === '\\' || e.code === 'Backslash')) {
-    e.preventDefault();
-    toggleSidebar();
-  }
-});
 
 function switchView(id, btn) {
   const safeId = document.getElementById('view-' + id) ? id : 'dashboard';
   document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
-  document.querySelectorAll('.sidebar-nav .nav-item').forEach(b => b.classList.remove('active'));
+  document.querySelectorAll('.folder-nav .nav-item').forEach(b => b.classList.remove('active'));
   document.getElementById('view-' + safeId)?.classList.add('active');
+  const navId = safeId === 'skills' ? 'onboarding' : safeId;
   if (btn && btn.classList.contains('nav-item')) btn.classList.add('active');
-  else document.querySelector(`.sidebar-nav [data-view="${safeId}"]`)?.classList.add('active');
+  else document.querySelector(`.folder-nav [data-view="${navId}"]`)?.classList.add('active');
   if (window.location.hash !== '#' + safeId && (safeId !== 'dashboard' || window.location.hash)) {
     try { history.replaceState(null, '', safeId === 'dashboard' ? window.location.pathname : '#' + safeId); } catch {}
   }
-  if (window.innerWidth <= 860) closeMobileSidebar();
 }
 
 function goWizardStep(step) {
   [1, 2, 3].forEach(n => {
-    document.getElementById('wiz-step-' + n).style.display = n === step ? 'block' : 'none';
+    document.getElementById('wiz-step-' + n).style.display = n === step ? 'flex' : 'none';
     document.getElementById('step-btn-' + n).classList.toggle('active', n === step);
   });
 }
@@ -649,13 +567,30 @@ function selectEnclave(val) {
   refreshState();
 }
 
+function toggleHarnessFilter(harnessId) {
+  const next = (harnessId || '').toLowerCase();
+  ACTIVE_HARNESS_FILTER = ACTIVE_HARNESS_FILTER === next ? '' : next;
+  renderAll();
+}
+
+function toggleAdaptiveSlot() {
+  if (ADAPTIVE_SLOT_OVERRIDE === null) {
+    const tickets = STATE?.tickets || [];
+    const hasGate = tickets.some(t => t.stage === 'gate' || t.stage === 'review' || t.stage === 'active');
+    ADAPTIVE_SLOT_OVERRIDE = hasGate ? 'next' : 'gate';
+  } else {
+    ADAPTIVE_SLOT_OVERRIDE = ADAPTIVE_SLOT_OVERRIDE === 'gate' ? 'next' : 'gate';
+  }
+  renderDashboard();
+}
+
 function renderAll() {
   document.getElementById('hdr-profile').textContent = `${STATE.workspace.profile} (${STATE.workspace.level})`;
   document.getElementById('hdr-sec').innerHTML = `<span class="pulse-dot"></span>OSS Sec ${STATE.doctor.scanners_ready}`;
 
   const sel = document.getElementById('enclave-select');
   const enclaves = new Set(['default', ...(STATE.workspaces || []).map(w => w.enclave), CURRENT_ENCLAVE]);
-  sel.innerHTML = [...enclaves].map(e => `<option value="${e}" ${e === CURRENT_ENCLAVE ? 'selected' : ''}>Enclave: ${e}</option>`).join('');
+  sel.innerHTML = [...enclaves].map(e => `<option value="${escapeAttr(e)}" ${e === CURRENT_ENCLAVE ? 'selected' : ''}>${escapeHtml(e)}</option>`).join('');
 
   renderDashboard();
   renderBoard();
@@ -696,6 +631,10 @@ function renderDashboard() {
   const navBoardBadge = document.getElementById('nav-board-count');
   if (navBoardBadge) navBoardBadge.textContent = String(openCount);
 
+  document.getElementById('mc-mini-spend').textContent = `$${Number(ts.estimated_spend_usd || 0).toFixed(2)}`;
+  document.getElementById('mc-mini-open').textContent = String(openCount);
+  document.getElementById('mc-mini-saved').textContent = `${ts.savings_pct || 0}%`;
+
   const sensingPill = document.getElementById('top-sensing-pill');
   const pendingCount = dash.sensing?.pending_ticket_suggestions || 0;
   if (sensingPill) {
@@ -707,37 +646,25 @@ function renderDashboard() {
     }
   }
 
-  // 1. Tokens, Velocity & Spend
-  const maxTrend = Math.max(1, ...(ts.trend_7d || []).map(d => (d.tokens || 0) + (d.tokens_saved || 0)));
-  const barsSvg = (ts.trend_7d || []).map((d, idx) => {
-    const x = 14 + idx * 38;
-    const tokH = Math.max(d.tokens > 0 ? 4 : 1, Math.round((d.tokens / maxTrend) * 44));
-    const savH = Math.max(d.tokens_saved > 0 ? 3 : 0, Math.round((d.tokens_saved / maxTrend) * 44));
+  // 1. Tokens, Velocity & Spend (Band 1 Right Dark Obsidian Window)
+  const days = ts.trend_7d || [];
+  const maxTrend = Math.max(1, ...days.map(d => (d.tokens || 0) + (d.tokens_saved || 0)));
+  const barsHtml = days.map(d => {
+    const tokH = Math.max(d.tokens > 0 ? 12 : 4, Math.round(((d.tokens || 0) / maxTrend) * 90));
+    const savH = Math.max(d.tokens_saved > 0 ? 10 : 3, Math.round(((d.tokens_saved || 0) / maxTrend) * 90));
+    const detail = `${d.label || ''}: ${formatNumCompact(d.tokens || 0)} routed · ${formatNumCompact(d.tokens_saved || 0)} RTK saved`;
     return `
-      <g>
-        <rect x="${x}" y="${50 - tokH}" width="16" height="${tokH}" rx="4" fill="var(--accent-2)" opacity="0.88"></rect>
-        <rect x="${x + 17}" y="${50 - savH}" width="8" height="${savH}" rx="3" fill="var(--accent)" opacity="0.92"></rect>
-        <text x="${x + 12}" y="64" text-anchor="middle" font-size="8.5" fill="var(--muted)" font-family="var(--font-mono)">${escapeHtml(d.label || '')}</text>
-      </g>
+      <div class="bar-col" data-detail="${escapeAttr(detail)}" onmouseenter="document.getElementById('chart-hover-readout').textContent=this.dataset.detail" onmouseleave="document.getElementById('chart-hover-readout').textContent='7d cadence · Hover bar for breakdown'">
+        <div class="bar-pair">
+          <div class="bar tokens" style="height:${tokH}%"></div>
+          <div class="bar saved" style="height:${savH}%"></div>
+        </div>
+        <span class="bar-day">${escapeHtml(d.label || '')}</span>
+      </div>
     `;
   }).join('');
 
   document.getElementById('mc-tokens-badge').textContent = `${ts.event_count || 0} events · ${ts.active_sessions_count || 0} active`;
-  const harnessRows = (ts.by_harness || []).map(h => `
-    <div class="mc-harness-row">
-      <div style="display:flex;align-items:center;gap:7px;min-width:0">
-        <span style="width:8px;height:8px;border-radius:99px;background:${escapeAttr(h.color || '#BEF264')};flex-shrink:0"></span>
-        <strong style="font-size:.82rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escapeHtml(h.label)}</strong>
-      </div>
-      <div class="mc-bar-track" title="${h.total_tokens.toLocaleString()} tokens">
-        <div class="mc-bar-fill" style="width:${h.total_tokens ? Math.max(4, h.share_pct) : 0}%;background:${escapeAttr(h.color || '#BEF264')}"></div>
-      </div>
-      <div style="font-family:var(--font-mono);font-size:.73rem;color:var(--text-soft);white-space:nowrap;text-align:right">
-        ${formatNumCompact(h.total_tokens)} · $${(h.spend_usd || 0).toFixed(2)}
-      </div>
-    </div>
-  `).join('');
-
   document.getElementById('mc-tokens-body').innerHTML = `
     <div class="mc-kpis">
       <div class="mc-kpi">
@@ -752,107 +679,193 @@ function renderDashboard() {
       </div>
       <div class="mc-kpi">
         <div class="mc-kpi-label">Savings</div>
-        <div class="mc-kpi-val" style="color:var(--accent-text, var(--accent))">$${Number(ts.estimated_savings_usd || 0).toFixed(2)}</div>
+        <div class="mc-kpi-val" style="color:var(--accent)">$${Number(ts.estimated_savings_usd || 0).toFixed(2)}</div>
         <div class="mc-kpi-sub">${formatNumCompact(ts.tokens_saved || 0)} saved (${ts.savings_pct || 0}%)</div>
       </div>
     </div>
-    <div style="padding:8px 10px;border-radius:12px;background:var(--glass-input);border:1px solid var(--rim)">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
-        <span class="muted" style="font-size:.73rem">7-Day Token Velocity (Blue) &amp; Savings (Lime)</span>
+    <div class="chart-canvas" role="img" aria-label="7-day token velocity chart">${barsHtml}</div>
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;font-size:12px;color:#9AA6BC">
+      <div style="display:flex;align-items:center;gap:12px">
+        <span style="display:inline-flex;align-items:center;gap:5px"><span style="width:9px;height:9px;border-radius:3px;background:var(--accent-2);display:inline-block"></span>Tokens routed</span>
+        <span style="display:inline-flex;align-items:center;gap:5px"><span style="width:9px;height:9px;border-radius:3px;background:var(--accent);display:inline-block"></span>RTK saved</span>
       </div>
-      <svg viewBox="0 0 280 70" style="width:100%;height:74px;display:block" role="img" aria-label="7-day token velocity chart">${barsSvg}</svg>
+      <span class="mono" id="chart-hover-readout">7d cadence · Hover bar for breakdown</span>
     </div>
-    <div class="mc-harness-list">${harnessRows}</div>
-    ${!(ts.event_count > 0) ? '<div class="muted" style="font-size:.76rem">No token events recorded yet — active LoopCraft hooks &amp; sessions log usage automatically, or run <code>loopcraft telemetry log</code>.</div>' : ''}
   `;
 
-  // 2. Completion & Board Flow
+  // 2A. Completion & Delivery Pipeline (Band 2 Left Bright Folder Tab)
+  document.getElementById('mc-flow-pct').textContent = `${bf.completion_rate || 0}%`;
+  document.getElementById('mc-flow-sub').textContent = `${bf.done || 0} of ${bf.total || 0} tickets completed · ${bf.in_flight || 0} in flight`;
+
   const tot = Math.max(1, bf.total || 0);
   const segs = [
     { key: 'backlog', label: 'Backlog', count: bf.backlog || 0, color: '#64748B' },
     { key: 'ready', label: 'Ready', count: bf.ready || 0, color: '#94A3B8' },
-    { key: 'active', label: 'In Progress', count: bf.active || 0, color: '#38BDF8' },
-    { key: 'review', label: 'In Review', count: bf.review || 0, color: '#FACC15' },
-    { key: 'done', label: 'Done', count: bf.done || 0, color: '#BEF264' }
+    { key: 'active', label: 'In Progress', count: bf.active || 0, color: '#0284C7' },
+    { key: 'review', label: 'In Review', count: bf.review || 0, color: '#CA8A04' },
+    { key: 'done', label: 'Done', count: bf.done || 0, color: '#4D7C0F' }
   ];
   const barSegs = bf.total
     ? segs.filter(s => s.count > 0).map(s => `<div class="mc-flow-seg" title="${s.label}: ${s.count}" style="width:${(s.count / tot) * 100}%;background:${s.color}"></div>`).join('')
-    : '<div class="mc-flow-seg" style="width:100%;background:var(--glass-3)"></div>';
-
-  const activeChips = (bf.active_tickets || []).length
-    ? (bf.active_tickets || []).map(t => `
-      <div class="mc-feed-item" style="cursor:pointer" onclick="openTicketDetail('${escapeAttr(t.id)}')">
-        <div class="mc-feed-main">
-          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
-            <span class="tid">${t.stage === 'active' ? '<span class="pulse-dot"></span>' : ''}${escapeHtml(t.id)}</span>
-            <span class="tag">${escapeHtml(t.column_title)}</span>
-            <span class="tag prio-${escapeAttr(t.priority)}">${escapeHtml(t.priority)}</span>
-          </div>
-          <div style="font-weight:600;font-size:.84rem;margin-top:3px">${escapeHtml(t.title)}</div>
-        </div>
-      </div>
-    `).join('')
-    : '<div class="muted" style="font-size:.78rem">No tickets currently in progress or review. Use Smart Intake above or move a backlog ticket.</div>';
+    : '<div class="mc-flow-seg" style="width:100%;background:rgba(15,23,42,0.12)"></div>';
 
   document.getElementById('mc-flow-body').innerHTML = `
-    <div style="display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap">
-      <div>
-        <div style="font-family:var(--font-display);font-size:2rem;font-weight:700;line-height:1">${bf.completion_rate || 0}%</div>
-        <div class="muted">${bf.done || 0} of ${bf.total || 0} tickets completed</div>
-      </div>
-      <span class="pill accent">${bf.in_flight || 0} in flight</span>
-    </div>
     <div class="mc-flow-bar">${barSegs}</div>
-    <div class="mc-kpis">
-      <div class="mc-kpi" style="cursor:pointer" onclick="switchView('board')"><div class="mc-kpi-label">Backlog</div><div class="mc-kpi-val">${(bf.backlog || 0) + (bf.ready || 0)}</div><div class="mc-kpi-sub">${bf.ready || 0} ready</div></div>
-      <div class="mc-kpi" style="cursor:pointer" onclick="switchView('board')"><div class="mc-kpi-label">In Progress</div><div class="mc-kpi-val" style="color:var(--accent-2)">${bf.active || 0}</div></div>
-      <div class="mc-kpi" style="cursor:pointer" onclick="switchView('board')"><div class="mc-kpi-label">Review</div><div class="mc-kpi-val" style="color:var(--warn)">${bf.review || 0}</div></div>
-      <div class="mc-kpi" style="cursor:pointer" onclick="switchView('board')"><div class="mc-kpi-label">Done</div><div class="mc-kpi-val" style="color:var(--accent-text, var(--accent))">${bf.done || 0}</div></div>
+    <div style="display:flex;justify-content:space-between;gap:8px;font-size:12px;color:#475569;flex-wrap:wrap">
+      <span>Ready <strong>${bf.ready || 0}</strong></span>
+      <span>Active <strong>${bf.active || 0}</strong></span>
+      <span>Review <strong>${bf.review || 0}</strong></span>
+      <span>Done <strong>${bf.done || 0}</strong></span>
     </div>
-    <div style="display:flex;flex-direction:column;gap:6px">${activeChips}</div>
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+      <button class="btn dark-pill" type="button" onclick="switchView('board')">Open Board →</button>
+      ${ACTIVE_HARNESS_FILTER ? `<button class="btn" type="button" onclick="toggleHarnessFilter(ACTIVE_HARNESS_FILTER)">Clear: ${escapeHtml(ACTIVE_HARNESS_FILTER)}</button>` : ''}
+    </div>
   `;
 
-  // 3. Session CV Feed
+  // 2B. 4 Dark Frosted Harness Filter Tiles (Band 2 Right)
+  const harnesses = ts.by_harness || [];
+  document.getElementById('mc-harness-grid').innerHTML = harnesses.map(h => {
+    const hKey = String(h.id || '').toLowerCase();
+    const isSel = ACTIVE_HARNESS_FILTER && ACTIVE_HARNESS_FILTER === hKey;
+    return `
+      <button type="button" class="harness-tile ${isSel ? 'selected' : ''}" data-harness="${escapeAttr(hKey)}" onclick="toggleHarnessFilter('${escapeAttr(hKey)}')">
+        <div class="harness-top">
+          <span class="harness-name">${escapeHtml(h.label)}</span>
+          <span class="h-dot" style="background:${escapeAttr(h.color || '#BEF264')};box-shadow:0 0 8px ${escapeAttr(h.color || '#BEF264')}66"></span>
+        </div>
+        <div class="harness-val">${formatNumCompact(h.total_tokens || 0)}</div>
+        <div class="harness-meta">
+          <span>$${Number(h.spend_usd || 0).toFixed(2)}</span>
+          <span>${h.events || 0} ev · ${h.sessions || 0} sess</span>
+        </div>
+      </button>
+    `;
+  }).join('');
+
+  // 3A. Session CV Feed (Band 3 Col 1)
+  const filteredSessions = ACTIVE_HARNESS_FILTER
+    ? sessions.filter(s => String(s.harness || '').toLowerCase().includes(ACTIVE_HARNESS_FILTER))
+    : sessions;
+  document.getElementById('shelf-filter-caption').textContent = ACTIVE_HARNESS_FILTER
+    ? `Filtered to harness "${ACTIVE_HARNESS_FILTER}" · Click tile again to reset`
+    : 'Cross-harness events, repository momentum, and adaptive operator focus';
   document.getElementById('mc-sessions-badge').textContent = `${pendingCount} untracked`;
-  document.getElementById('mc-sessions-body').innerHTML = sessions.length
-    ? `<div class="mc-feed-list">${sessions.map(s => `
+  document.getElementById('mc-sessions-body').innerHTML = filteredSessions.length
+    ? `<div class="mc-feed-list">${filteredSessions.map(s => `
       <div class="mc-feed-item">
         <div class="mc-feed-main">
           <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
             <span class="pill accent">${escapeHtml(s.harness)}</span>
             <span class="pill secondary">${escapeHtml(s.repo || s.enclave)}</span>
-            <span class="muted" style="font-size:.73rem">${escapeHtml(formatRelTime(s.last_event_at))} · ${s.tool_calls || 0} tools</span>
+            <span class="muted" style="font-size:12px">${escapeHtml(formatRelTime(s.last_event_at))} · ${s.tool_calls || 0} tools</span>
             ${s.suggest_ticket && !s.ticket_id ? '<span class="pill" style="border-color:var(--warn-border);color:var(--warn)">Untracked changes</span>' : ''}
           </div>
-          <div style="font-weight:600;font-size:.86rem;margin-top:4px">${escapeHtml(s.summary || 'Coding session')}</div>
-          ${(s.touched_files || []).length ? `<div class="mc-files">${s.touched_files.slice(0, 4).map(f => `<span class="mc-file-chip" title="${escapeHtml(f)}">${escapeHtml(f)}</span>`).join('')}${s.touched_files.length > 4 ? `<span class="mc-file-chip">+${s.touched_files.length - 4} more</span>` : ''}</div>` : ''}
+          <div style="font-weight:600;font-size:13.5px;margin-top:5px;color:#F4F7FB">${escapeHtml(s.summary || 'Coding session')}</div>
+          ${(s.touched_files || []).length ? `<div class="mc-files">${s.touched_files.slice(0, 4).map(f => `<span class="mc-file-chip" title="${escapeAttr(f)}">${escapeHtml(f)}</span>`).join('')}${s.touched_files.length > 4 ? `<span class="mc-file-chip">+${s.touched_files.length - 4} more</span>` : ''}</div>` : ''}
         </div>
         <div style="display:flex;align-items:center;gap:6px;flex-shrink:0">
           ${s.ticket_id
-            ? `<button class="btn" style="padding:5px 10px;font-size:.76rem" onclick="openTicketDetail('${escapeAttr(s.ticket_id)}')">✓ ${escapeHtml(s.ticket_id)}</button>`
-            : `<button class="btn primary" style="padding:5px 10px;font-size:.76rem" onclick="promoteSession('${escapeAttr(s.id)}', this)">Promote to Ticket</button>`}
+            ? `<button class="btn" style="padding:5px 10px;font-size:12px" onclick="openTicketDetail('${escapeAttr(s.ticket_id)}')">✓ ${escapeHtml(s.ticket_id)}</button>`
+            : `<button class="btn primary" style="padding:5px 11px;font-size:12px" onclick="promoteSession('${escapeAttr(s.id)}', this)">Promote to Ticket</button>`}
         </div>
       </div>
     `).join('')}</div>`
-    : '<div class="muted">No local IDE/CLI sessions logged yet. Start work with <code>loopcraft session start</code> or active LoopCraft hooks to populate your live Session CV feed.</div>';
+    : `<div class="muted">${ACTIVE_HARNESS_FILTER ? `No sessions matching "${escapeHtml(ACTIVE_HARNESS_FILTER)}".` : 'No local IDE/CLI sessions logged yet. Start work with <code>loopcraft session start</code> or active hooks to populate your Session CV feed.'}</div>`;
 
-  // 4. Stalled-Project "Let's Get This Done" Nudge
+  // 3B. Stalled-Project Momentum Check (Band 3 Col 2)
   document.getElementById('mc-stalled-badge').textContent = `${stalled.length} stalled`;
   document.getElementById('mc-stalled-body').innerHTML = stalled.length
     ? `<div class="mc-feed-list">${stalled.map((p, idx) => `
       <div class="mc-feed-item">
         <div class="mc-feed-main">
           <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
-            <strong>${escapeHtml(p.repo)}</strong>
+            <strong style="color:#F4F7FB">${escapeHtml(p.repo)}</strong>
             <span class="pill secondary">${escapeHtml(p.enclave)}</span>
             <span class="tag prio-P1">idle ${p.days_since_last_commit}d</span>
           </div>
-          <div class="muted" style="font-size:.77rem;margin-top:3px">${escapeHtml(p.reason)}</div>
+          <div class="muted" style="font-size:12.5px;margin-top:4px">${escapeHtml(p.reason)}</div>
         </div>
-        <button class="btn primary" style="padding:5px 10px;font-size:.76rem;flex-shrink:0" onclick="createNudgeTicket(${idx}, this)">Create Closing Ticket</button>
+        <button class="btn primary" style="padding:5px 11px;font-size:12px;flex-shrink:0" onclick="createNudgeTicket(${idx}, this)">Create Closing Ticket</button>
       </div>
     `).join('')}</div>`
-    : '<div class="muted">All bound projects look healthy — no older repositories with stalled or unshipped momentum detected.</div>';
+    : '<div class="muted">All bound projects look healthy — no older repositories with stalled momentum detected.</div>';
+
+  // 3C. Adaptive Slot (Band 3 Col 3: Active Gate <-> Suggested Next Action)
+  renderAdaptiveSlot(STATE?.tickets || [], stalled);
+}
+
+function renderAdaptiveSlot(tickets, stalled) {
+  const gateTickets = tickets.filter(t => t.stage === 'gate' || t.stage === 'review');
+  const activeTickets = tickets.filter(t => t.stage === 'active');
+  const primaryGate = gateTickets[0] || activeTickets[0] || null;
+
+  const mode = ADAPTIVE_SLOT_OVERRIDE
+    ? ADAPTIVE_SLOT_OVERRIDE
+    : (primaryGate ? 'gate' : 'next');
+
+  const lblEl = document.getElementById('smart-slot-label');
+  const badgeEl = document.getElementById('smart-slot-badge');
+  const bodyEl = document.getElementById('mc-adaptive-body');
+  const toggleBtn = document.getElementById('adaptive-slot-toggle');
+
+  if (mode === 'gate' && primaryGate) {
+    const isReview = primaryGate.stage === 'gate' || primaryGate.stage === 'review';
+    lblEl.textContent = isReview ? 'Active Gate' : 'Active Flight';
+    badgeEl.textContent = primaryGate.priority || 'P2';
+    toggleBtn.textContent = 'Slot: Gate ↻';
+    const cols = STATE?.board?.columns || [];
+    const idx = cols.findIndex(c => c.id === primaryGate.column);
+    const nextCol = idx >= 0 && idx + 1 < cols.length ? cols[idx + 1] : null;
+
+    bodyEl.innerHTML = `
+      <div style="display:flex;flex-direction:column;gap:12px">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+          <span class="tid" style="font-size:13px">${escapeHtml(primaryGate.id)}</span>
+          <span class="pill accent">${escapeHtml(primaryGate.column_title || primaryGate.column)}</span>
+        </div>
+        <div style="font-weight:700;font-size:15px;color:#F4F7FB;line-height:1.35">${escapeHtml(primaryGate.title)}</div>
+        <div class="mc-feed-item" style="font-size:12.5px;color:#C2CBD8">
+          ${primaryGate.harness ? `Harness: ${escapeHtml(primaryGate.harness)}` : 'Harness: auto'} ·
+          ${primaryGate.proof_slug ? `Proof: ${escapeHtml(primaryGate.proof_slug)}` : 'Proof: attach on inspect'}
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:4px">
+          ${nextCol ? `<button class="btn primary" style="padding:6px 12px;font-size:12px" onclick="moveTicket('${escapeAttr(primaryGate.id)}', '${escapeAttr(nextCol.id)}')">→ ${escapeHtml(nextCol.title)}</button>` : ''}
+          ${primaryGate.proof_slug ? `<button class="btn" style="padding:6px 12px;font-size:12px" onclick="openProof('${escapeAttr(primaryGate.proof_slug)}')">Proof</button>` : ''}
+          <button class="btn" style="padding:6px 12px;font-size:12px" onclick="openTicketDetail('${escapeAttr(primaryGate.id)}')">Inspect</button>
+        </div>
+      </div>
+    `;
+  } else {
+    lblEl.textContent = 'Suggested Next Action';
+    badgeEl.textContent = primaryGate ? 'Manual View' : 'Clear';
+    toggleBtn.textContent = 'Slot: Next Action ↻';
+
+    const readyCount = tickets.filter(t => t.stage === 'ready' || t.stage === 'backlog').length;
+    const headline = stalled.length
+      ? `Unblock ${stalled[0].repo}`
+      : (readyCount > 0 ? `Pick up ${readyCount} queued ticket${readyCount === 1 ? '' : 's'}` : 'Distill Enclave Decisions');
+    const summary = stalled.length
+      ? `Idle repository detected (${stalled[0].days_since_last_commit}d). Create a closing ticket or run hygiene verification.`
+      : (readyCount > 0 ? 'All active gates are clear. Open the Board to move a queued ticket into worktree execution.' : 'Board is calm. Distill completed lessons into Enclave Brain or queue a new goal.');
+
+    bodyEl.innerHTML = `
+      <div style="display:flex;flex-direction:column;gap:12px">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+          <span class="pill secondary">High leverage</span>
+          <span class="mono muted" style="font-size:12px">${escapeHtml(CURRENT_ENCLAVE)}</span>
+        </div>
+        <div style="font-weight:700;font-size:15px;color:#F4F7FB;line-height:1.35">${escapeHtml(headline)}</div>
+        <div class="muted" style="font-size:13px">${escapeHtml(summary)}</div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:4px">
+          ${readyCount > 0
+            ? `<button class="btn primary" style="padding:6px 12px;font-size:12px" onclick="switchView('board')">Open Board →</button>`
+            : `<button class="btn primary" style="padding:6px 12px;font-size:12px" onclick="openTicketModal()">+ Queue Goal</button>`}
+          <button class="btn" style="padding:6px 12px;font-size:12px" onclick="switchView('brain')">Open Brain</button>
+        </div>
+      </div>
+    `;
+  }
 }
 
 function fillIntakePrompt(text) {
@@ -880,17 +893,17 @@ async function submitSmartIntake() {
     if (box) {
       box.style.display = 'block';
       box.innerHTML = `
-        <div class="glass-sub" style="padding:10px 12px;border-radius:12px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+        <div style="padding:10px 12px;border-radius:12px;background:rgba(15,23,42,0.08);border:1px solid rgba(15,23,42,0.14);display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
           <div>
             <span class="pill ok">Routed ${escapeHtml(t.id)}</span>
             <span class="pill">${escapeHtml(t.column_title)}</span>
-            <span class="tag prio-${escapeAttr(t.priority)}">${escapeHtml(t.priority)} · ${escapeHtml(t.type)}</span>
-            ${(t.repos || []).map(r => `<span class="tag">${escapeHtml(r)}</span>`).join('')}
-            <strong style="margin-left:4px">${escapeHtml(t.title)}</strong>
+            <span class="pill">${escapeHtml(t.priority)} · ${escapeHtml(t.type)}</span>
+            ${(t.repos || []).map(r => `<span class="pill">${escapeHtml(r)}</span>`).join('')}
+            <strong style="margin-left:4px;color:#0F172A">${escapeHtml(t.title)}</strong>
           </div>
           <div style="display:flex;gap:6px">
-            <button class="btn" style="padding:4px 9px;font-size:.76rem" onclick="copyCmd('${escapeAttr(t.id)}')">Copy /loopcraft ${escapeHtml(t.id)}</button>
-            <button class="btn primary" style="padding:4px 9px;font-size:.76rem" onclick="switchView('board')">View on Board</button>
+            <button class="btn" style="padding:4px 9px;font-size:12px" onclick="copyCmd('${escapeAttr(t.id)}')">Copy /loopcraft ${escapeHtml(t.id)}</button>
+            <button class="btn dark-pill" style="padding:4px 9px;font-size:12px" onclick="switchView('board')">View on Board</button>
           </div>
         </div>
       `;
@@ -961,9 +974,23 @@ let DRAGGED_TICKET = null;
 
 function renderBoard() {
   const b = STATE.board;
-  const tickets = STATE.tickets || [];
+  const allTickets = STATE.tickets || [];
+  const tickets = ACTIVE_HARNESS_FILTER
+    ? allTickets.filter(t => String(t.harness || '').toLowerCase() === ACTIVE_HARNESS_FILTER)
+    : allTickets;
+
   document.getElementById('board-title').textContent = `Kanban Board — ${CURRENT_ENCLAVE}`;
-  document.getElementById('board-sub').textContent = `${tickets.length} ticket(s) · Prefix ${b.ticket_prefix} · Drag cards across columns or click to inspect`;
+  document.getElementById('board-sub').textContent = `${tickets.length} ticket(s)${ACTIVE_HARNESS_FILTER ? ` (filtered: ${ACTIVE_HARNESS_FILTER})` : ''} · Prefix ${b.ticket_prefix} · Drag cards across columns or click to inspect`;
+
+  const filterChip = document.getElementById('board-filter-chip');
+  if (filterChip) {
+    if (ACTIVE_HARNESS_FILTER) {
+      filterChip.style.display = 'inline-flex';
+      filterChip.textContent = `Clear filter: ${ACTIVE_HARNESS_FILTER} ✕`;
+    } else {
+      filterChip.style.display = 'none';
+    }
+  }
 
   const grid = document.getElementById('kanban-grid');
   grid.innerHTML = b.columns.map((col, idx) => {
@@ -983,9 +1010,9 @@ function renderBoard() {
           ${t.worktree ? `<span class="tag">wt:${escapeHtml(t.worktree)}</span>` : ''}
         </div>
         <div class="card-actions" onclick="event.stopPropagation()">
-          <button class="btn" style="padding:4px 8px;font-size:.75rem" onclick="copyCmd('${t.id}')">Copy /loopcraft</button>
-          ${t.proof_slug ? `<button class="btn primary" style="padding:4px 9px;font-size:.75rem" onclick="openProof('${escapeHtml(t.proof_slug)}')">Proof</button>` : ''}
-          ${nextCol ? `<button class="btn" style="padding:4px 8px;font-size:.75rem" onclick="moveTicket('${t.id}', '${nextCol.id}')">→ ${escapeHtml(nextCol.title)}</button>` : ''}
+          <button class="btn" style="padding:4px 9px;font-size:12px" onclick="copyCmd('${t.id}')">Copy /loopcraft</button>
+          ${t.proof_slug ? `<button class="btn primary" style="padding:4px 9px;font-size:12px" onclick="openProof('${escapeHtml(t.proof_slug)}')">Proof</button>` : ''}
+          ${nextCol ? `<button class="btn" style="padding:4px 9px;font-size:12px" onclick="moveTicket('${t.id}', '${nextCol.id}')">→ ${escapeHtml(nextCol.title)}</button>` : ''}
         </div>
       </div>
     `).join('') || `<div class="muted" style="padding:18px 4px;text-align:center">Drop ticket here</div>`;
@@ -1028,7 +1055,7 @@ async function onDrop(e, el, colId) {
   await moveTicket(id, colId);
 }
 
-// ── Guided Setup & Role CRUD ────────────────────────────────────────────────
+// ── Studio: Guided Setup & Role CRUD ────────────────────────────────────────
 function syncRoleForm(role) {
   if (!role) return;
   EDITING_ROLE_ID = role.id || '';
@@ -1074,7 +1101,7 @@ function renderOnboarding() {
       <div class="choice-card ${currentEncPath === c.path ? 'selected' : ''}" onclick="selectCandidatePath('${escapeAttr(c.path)}', this)">
         <div class="tid">${escapeHtml(c.topology)} · ${c.repo_count} repo(s)</div>
         <strong>${escapeHtml(c.name)}</strong>
-        <div class="muted cand-path" style="font-family:var(--font-mono);font-size:.72rem;margin-top:3px">${escapeHtml(c.path)}</div>
+        <div class="muted cand-path mono" style="font-size:12px;margin-top:3px">${escapeHtml(c.path)}</div>
       </div>
     `).join('')
     : '<div class="muted">No candidate folders auto-discovered under ~/Documents or ~/Projects — enter any path below.</div>';
@@ -1082,7 +1109,7 @@ function renderOnboarding() {
   const p = STATE.persona;
   const canDelete = (p.roles || []).length > 1;
   document.getElementById('roles-list').innerHTML = (p.roles || []).map(r => `
-    <div class="glass-sub" style="padding:9px 12px;border-radius:11px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:6px">
+    <div class="glass-sub role-card" style="padding:10px 12px;border-radius:12px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px">
       <div style="min-width:0;flex:1">
         <strong>${escapeHtml(r.title)}</strong>
         <span class="pill">${escapeHtml(r.archetype)}</span>
@@ -1230,14 +1257,14 @@ async function generateAppRoleWithAI() {
       </div>
       <div class="muted" style="margin-bottom:5px">${escapeHtml(role.governance_hint || '')}</div>
       <div style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:6px">${(role.focus_areas || []).map(f => `<span class="tag">${escapeHtml(f)}</span>`).join('')}</div>
-      ${Array.isArray(role.preferred_skills) && role.preferred_skills.length ? `<div style="display:flex;flex-wrap:wrap;gap:5px;align-items:center"><span class="muted" style="font-size:.72rem">Skills:</span>${role.preferred_skills.map(s => `<span class="pill accent">${escapeHtml(s)}</span>`).join('')}</div>` : ''}
+      ${Array.isArray(role.preferred_skills) && role.preferred_skills.length ? `<div style="display:flex;flex-wrap:wrap;gap:5px;align-items:center"><span class="muted" style="font-size:12px">Skills:</span>${role.preferred_skills.map(s => `<span class="pill accent">${escapeHtml(s)}</span>`).join('')}</div>` : ''}
     `;
     toast(`Generated role '${role.title}' — review and click Save Role`);
   } catch (e) {
     toast(e.message);
   } finally {
     btn.disabled = false;
-    btn.textContent = 'Generate Role with AI ✨';
+    btn.textContent = 'Generate Role with AI';
   }
 }
 
@@ -1375,22 +1402,22 @@ function renderSkills() {
     ? list.map(s => {
       const badgeText = s.installed ? 'Installed' : (s.tier || (s.bundled ? 'core' : 'optional'));
       return `
-        <div class="panel-box glass" style="margin-bottom:0;display:flex;flex-direction:column;justify-content:space-between">
+        <div class="panel-box dark-window skill-card" style="margin-bottom:0;min-height:160px">
           <div>
             <div class="card-top">
-              <strong style="font-family:var(--font-display)">${escapeHtml(s.name || s.id)}</strong>
+              <strong style="font-family:var(--font-display);color:#F4F7FB">${escapeHtml(s.name || s.id)}</strong>
               <span class="pill ${s.installed ? 'ok' : (s.recommended ? 'accent' : '')}">${escapeHtml(badgeText)}</span>
             </div>
             <div class="muted" style="margin-bottom:10px">${escapeHtml(s.note || '')}</div>
           </div>
           <div class="card-actions">
             <span class="tag">${escapeHtml(s.reason)}</span>
-            ${s.installed ? '<span class="pill ok">Active</span>' : `<button class="btn primary" style="padding:5px 10px;font-size:.78rem" onclick="installSkill('${escapeAttr(s.id)}', this)">Install &amp; Audit</button>`}
+            ${s.installed ? '<span class="pill ok">Active</span>' : `<button class="btn primary" style="padding:5px 10px;font-size:12px" onclick="installSkill('${escapeAttr(s.id)}', this)">Install &amp; Audit</button>`}
           </div>
         </div>
       `;
     }).join('')
-    : '<div class="panel-box glass muted">No skills match the selected filter.</div>';
+    : '<div class="dark-window muted">No skills match the selected filter.</div>';
 }
 
 async function installSkill(id, btn) {
@@ -1542,9 +1569,9 @@ function renderBrain() {
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
               <span class="pill accent">${escapeHtml(h.event || 'event')}</span>
               ${h.ticket_id ? `<span class="tid">${escapeHtml(h.ticket_id)}</span>` : ''}
-              <span class="muted" style="font-size:.73rem">${escapeHtml(formatRelTime(h.ts))}</span>
+              <span class="muted" style="font-size:12px">${escapeHtml(formatRelTime(h.ts))}</span>
             </div>
-            <div style="font-weight:600;font-size:.83rem;margin-top:3px">${escapeHtml(h.title || '')}</div>
+            <div style="font-weight:600;font-size:13px;margin-top:3px;color:#F4F7FB">${escapeHtml(h.title || '')}</div>
           </div>
         </div>
       `).join('')

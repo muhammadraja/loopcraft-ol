@@ -230,13 +230,16 @@ async function main() {
     // ── Journey 2: Mission Control Dashboard Home & + Quick Ticket ──────────
     assert.equal(await page.locator(".mc-topnav").count(), 0, "Duplicate .mc-topnav must not exist");
     assert.equal(await page.locator("header.topbar").count(), 0, "Legacy header.topbar must not exist");
-    assert.equal(await page.locator("#sidebar").count(), 1, "Single left sidebar must exist");
+    assert.equal(await page.locator("header.folder-top").count(), 1, "Single frosted folder header must exist");
+    assert.equal(await page.locator(".brand-tab").count(), 1, "Sloped brand folder tab must exist");
+    assert.equal(await page.locator(".folder-nav").count(), 1, "Single top folder nav must exist");
     assert.equal(await page.locator("#view-board.view.active").count(), 0, "Board must not be active by default");
 
     const tokensText = await page.locator("#mc-card-tokens").innerText();
     assert.match(tokensText, /\$0\.00/, "Est. Spend / Savings must render with $ currency prefix");
+    const harnessGridText = await page.locator("#mc-harness-grid").innerText();
     for (const hName of ["Antigravity", "Claude Code", "Gemini CLI", "Codex CLI"]) {
-      assert.ok(tokensText.includes(hName), `Harness '${hName}' missing from Tokens card`);
+      assert.ok(harnessGridText.includes(hName), `Harness '${hName}' missing from #mc-harness-grid`);
     }
     const flowText = await page.locator("#mc-card-flow").innerText();
     assert.match(flowText, /0%/);
@@ -300,7 +303,7 @@ async function main() {
     results.push("PASS | Journey 3: Smart Brain Session CV Feed & 1-Click Promote to Ticket");
 
     // ── Journey 4: Kanban Board Lifecycle, Proof Viewer & Decision Distillation
-    await page.locator('.sidebar-nav [data-view="board"]').click();
+    await page.locator('.folder-nav [data-view="board"]').click();
     await page.locator("#view-board.view.active").waitFor({ state: "visible" });
 
     const targetCard = page.locator(".kanban .card", { hasText: "Implemented checkout retry guard" });
@@ -352,7 +355,7 @@ async function main() {
 
     // Check security status badge + Enclave Brain decisions.md distillation & history.jsonl
     assert.match(await page.locator("#hdr-sec").innerText(), /OSS Sec \d+\/4/);
-    await page.locator('.sidebar-nav [data-view="brain"]').click();
+    await page.locator('.folder-nav [data-view="brain"]').click();
     await page.locator("#view-brain.view.active").waitFor({ state: "visible" });
     await page.waitForFunction(() => (document.getElementById("brain-decisions")?.value || "").includes("Always validate webhook HMAC signatures"));
     const brainHistoryText = await page.locator("#brain-history").innerText();
@@ -361,7 +364,7 @@ async function main() {
     results.push("PASS | Journey 4: Kanban Lifecycle -> Proof Viewer -> decisions.md & history.jsonl");
 
     // ── Journey 5: AI Role Builder UI (Generate, Preview Skills, Save & Switch)
-    await page.locator('.sidebar-nav [data-view="onboarding"]').click();
+    await page.locator('.folder-nav [data-view="onboarding"]').click();
     await page.locator("#view-onboarding.view.active").waitFor({ state: "visible" });
     await page.locator("#step-btn-2").click();
     await page.locator("#wiz-step-2").waitFor({ state: "visible" });
