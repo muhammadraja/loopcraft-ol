@@ -14,7 +14,8 @@ import {
   readJsonSafe,
   writeJson,
   migrateLegacyUserState,
-  writeInstalledManifest
+  writeInstalledManifest,
+  detectInitiatingHarness
 } from "./store.mjs";
 
 export const BUNDLED_SKILLS = ["loopcraft", "security-appsec", "grill", "wildcard"];
@@ -309,6 +310,8 @@ export function refreshOsRuntime({ forceDefaults = false, withHooks = false, upg
   registerClaudeCommand();
   if (withHooks) registerHooksSafely();
 
-  const manifest = writeManifest ? writeInstalledManifest() : null;
+  const detected = detectInitiatingHarness(process.env, process.argv, "");
+  const extraManifest = detected && detected !== "unknown" ? { initiating_harness: detected } : {};
+  const manifest = writeManifest ? writeInstalledManifest(extraManifest) : null;
   return { compiled, manifest };
 }

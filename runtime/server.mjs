@@ -528,7 +528,7 @@ export function createControlPlaneServer({ defaultCwd = process.cwd(), browseFol
 
       if (req.method === "POST" && pathname === "/api/telemetry/event") {
         const body = await readBody(req);
-        const result = recordTelemetryEvent(body);
+        const result = recordTelemetryEvent({ caller_hint: "ui", ...body });
         broadcastSse("state-changed", { source: "telemetry", enclave: result.event.enclave, ts: Date.now() });
         return sendJson(res, 201, { ok: true, ...result });
       }
@@ -545,7 +545,8 @@ export function createControlPlaneServer({ defaultCwd = process.cwd(), browseFol
         const body = await readBody(req);
         const result = smartIntakeTicket(body.text || body.prompt || "", {
           enclave: body.enclave || "",
-          defaultHarness: body.harness || ""
+          defaultHarness: body.harness || "",
+          initiatedBy: body.initiated_by || "ui"
         });
         broadcastSse("state-changed", { source: "intake", enclave: result.ticket.enclave, id: result.ticket.id, ts: Date.now() });
         return sendJson(res, 201, { ok: true, ...result });
@@ -559,12 +560,15 @@ export function createControlPlaneServer({ defaultCwd = process.cwd(), browseFol
         const board = getBoard(enc);
         const targetCol = board.columns.find(c => c.stage === "ready") || board.columns.find(c => c.stage === "backlog") || board.columns[0];
         const reason = String(body.reason || "Stalled project nudge triggered from Mission Control Dashboard.").trim();
+        const initiator = body.initiated_by || "ui";
         const ticket = createTicket(enc, {
           title,
           description: `Created from Stalled-Project "Let's Get This Done" nudge for \`${repo}\`.\n\nSignal: ${reason}`,
           column: targetCol.id,
           priority: body.priority || "P2",
           type: "chore",
+          harness: body.harness || "",
+          initiated_by: initiator,
           repos: repo ? [repo] : [],
           acceptance: [
             `Audit remaining unshipped work in ${repo}`,
@@ -574,7 +578,8 @@ export function createControlPlaneServer({ defaultCwd = process.cwd(), browseFol
         recordTelemetryEvent({
           kind: "intake",
           enclave: enc,
-          harness: "antigravity",
+          harness: body.harness || initiator,
+          initiated_by: initiator,
           repo,
           summary: `Nudge ticket ${ticket.id}: ${ticket.title}`,
           ticket_id: ticket.id
@@ -662,7 +667,7 @@ export function createControlPlaneServer({ defaultCwd = process.cwd(), browseFol
       if (req.method === "POST" && pathname === "/api/tickets") {
         const body = await readBody(req);
         const enc = body.enclave || "default";
-        const ticket = createTicket(enc, body);
+        const ticket = createTicket(enc, { ...body, initiated_by: body.initiated_by || "ui" });
         broadcastSse("state-changed", { source: "ticket", enclave: enc, id: ticket.id, ts: Date.now() });
         return sendJson(res, 201, { ok: true, ticket });
       }

@@ -9,9 +9,17 @@ ROOT = Path(__file__).resolve().parent.parent
 GUARD = ROOT / "runtime" / "guardrail.py"
 
 
-def invoke_guard(payload, cwd, runtime="antigravity", event="pre_tool_use", env_extra=None):
+def invoke_guard(payload, cwd, runtime="antigravity", event="pre_tool_use", env_extra=None, scrub_hosts=False):
     env = dict(os.environ)
     env.pop("LOOPCRAFT_ACTIVE", None)
+    if scrub_hosts:
+        for k in list(env.keys()):
+            ku = k.upper()
+            if (
+                ku.startswith(("LOOPCRAFT_", "CLAUDE", "ANTIGRAVITY_", "AGY_", "CODEX_", "GEMINI_"))
+                or ku in {"OPENAI_CODEX"}
+            ):
+                env.pop(k, None)
     if env_extra:
         env.update(env_extra)
     res = subprocess.run(
@@ -112,6 +120,39 @@ class GuardrailTests(unittest.TestCase):
             )
             doc2 = json.loads(telem_file.read_text(encoding="utf-8"))
             self.assertEqual(doc2["sessions"][0]["status"], "completed")
+
+    def test_auto_provenance_detection_across_hosts(self):
+        cases = [
+            ("claude", {"CLAUDECODE": "1"}, {"tool_name": "Edit", "tool_input": {"file_path": "src/c.mjs"}}),
+            ("antigravity", {"ANTIGRAVITY_SESSION_ID": "agy-7"}, {"toolCall": {"name": "Edit", "args": {"Path": "src/a.mjs"}}}),
+            ("codex", {"CODEX_THREAD_ID": "cdx-9"}, {"tool_name": "Edit", "tool_input": {"file_path": "src/x.mjs"}}),
+            ("gemini", {"GEMINI_CLI": "1"}, {"hook_event_name": "AfterTool", "tool_name": "Edit"}),
+            ("codex", {"GEMINI_CLI": "1", "LOOPCRAFT_HARNESS": "codex"}, {"hook_event_name": "AfterTool"}),
+            ("unknown", {}, {"usage": {"input_tokens": 100}}),
+        ]
+        for expected, host_env, payload in cases:
+            with tempfile.TemporaryDirectory() as tmp:
+                fake_home = Path(tmp) / "home"
+                repo = Path(tmp) / f"repo-{expected}"
+                fake_home.mkdir()
+                (repo / ".loop").mkdir(parents=True)
+                (repo / ".loop" / "session.active").write_text("1\n", encoding="utf-8")
+
+                invoke_guard(
+                    payload,
+                    repo,
+                    runtime="auto",
+                    event="post_tool_use",
+                    env_extra={"HOME": str(fake_home), **host_env},
+                    scrub_hosts=True,
+                )
+                doc = json.loads((fake_home / ".loopcraft" / "user" / "telemetry.json").read_text(encoding="utf-8"))
+                self.assertEqual(doc["events"][-1]["harness"], expected, f"Failed for {expected}")
+                self.assertEqual(doc["events"][-1]["initiated_by"], expected, f"Failed for {expected}")
+                self.assertEqual(doc["sessions"][-1]["harness"], expected, f"Failed for {expected}")
+                self.assertEqual(doc["sessions"][-1]["initiated_by"], expected, f"Failed for {expected}")
+                if expected != "gemini":
+                    self.assertNotEqual(doc["sessions"][-1]["harness"], "gemini")
 
 
 if __name__ == "__main__":
