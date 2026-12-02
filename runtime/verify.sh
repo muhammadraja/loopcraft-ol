@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# LoopCraft OL v6.0.0 — Quiet Context-Safe Verification + Brownfield OSS Security Gate
+# LoopCraft OL v6.1.0 — Quiet Context-Safe Verification + Brownfield OSS Security Gate
 ROOT_DIR="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
 cd "$ROOT_DIR"
 

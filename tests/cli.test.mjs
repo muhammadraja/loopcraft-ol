@@ -15,7 +15,7 @@ function runCli(args, env, cwd) {
   return spawnSync(process.execPath, [CLI, ...args], { env, cwd, encoding: "utf8" });
 }
 
-test("LoopCraft OL v6.0.0 end-to-end: persona onboarding, worktree topology, Jira Kanban + custom columns, Web UI API, subagents & uninstall", async () => {
+test("LoopCraft OL v6.1.0 end-to-end: persona onboarding, worktree topology, Jira Kanban + custom columns, Web UI API, subagents & uninstall", async () => {
   const fakeHome = fs.mkdtempSync(path.join(os.tmpdir(), "lc-v6-home-"));
   const workspaceDir = fs.mkdtempSync(path.join(os.tmpdir(), "lc-v6-ws-"));
   const env = { ...process.env, HOME: fakeHome };

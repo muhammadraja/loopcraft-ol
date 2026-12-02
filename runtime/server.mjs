@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * LoopCraft Orchestration Layer (LoopCraft OL) v6.0.0 — Liquid Glassmorphic Local Control Plane (http://127.0.0.1:4318)
+ * LoopCraft Orchestration Layer (LoopCraft OL) v6.1.0 — Liquid Glassmorphic Local Control Plane (http://127.0.0.1:4318)
  * Features:
  *   1. Storytelling Geometric SVG Logo ("LoopCraft" — interlocking code chevrons forming an infinite forge loop)
  *   2. Liquid Glassmorphism UI (backdrop-filter blur/saturate, specular rim highlights, drifting ambient mesh)

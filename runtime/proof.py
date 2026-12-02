@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""LoopCraft OL v6.0.0 — Zero-dependency interactive static HTML Proof Viewer."""
+"""LoopCraft OL v6.1.0 — Zero-dependency interactive static HTML Proof Viewer."""
 
 import argparse
 import html

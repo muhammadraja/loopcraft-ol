@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * LoopCraft Orchestration Layer (LoopCraft OL) v6.0.0 — Cross-Runtime CLI
+ * LoopCraft Orchestration Layer (LoopCraft OL) v6.1.0 — Cross-Runtime CLI
  * Commands:
  *   loopcraft init [--yes] [--cli] [--upgrade] [--role <archetype>] [--mode dayjob|solo] [--profile governed|...] [--path <dir>] [--with-hooks] [--no-ui]
  *   loopcraft ui [--port 4318] [--no-open]
@@ -496,7 +496,7 @@ function cmdContext(args) {
 
   const overrideTag = ws.profile_source === ".loop/config.json" ? " [via .loop/config.json]" : "";
   const payload = {
-    version: "6.0.0",
+    version: getOsVersion(),
     persona: `${ws.persona.title} (${ws.persona.work_mode})`,
     persona_note: ws.persona.note || "",
     profile: `${ws.profile} (${ws.level}: ${ws.level_name})${overrideTag}`,
@@ -529,7 +529,7 @@ function cmdContext(args) {
     topoStr = `Multi-Repo (${topo.repos.length} repos${wtPart}: ${topo.repos.slice(0, 5).join(", ")}${topo.repos.length > 5 ? "..." : ""})`;
   }
 
-  console.log(`LOOPCRAFT OS v6.0.0 | ${payload.profile}`);
+  console.log(`LOOPCRAFT OS v${getOsVersion()} | ${payload.profile}`);
   console.log(`Persona  : ${payload.persona}${payload.persona_note ? ` — "${payload.persona_note}"` : ""}`);
   console.log(`Enclave  : ${ws.enclave} (${adrCount} ADRs | ${preflightEnabled} preflight | scopes: [${payload.commit_scopes.join(",")}] | coauthor: ${payload.ai_coauthor})`);
   console.log(`Topology : ${topoStr}`);
@@ -1079,7 +1079,7 @@ function cmdDoctor() {
     ["Tier-1 Local OSS Security Scanners:", [["gitleaks", "Secret detection"], ["opengrep", "OSS SAST"], ["trivy", "SCA + IaC"], ["osv-scanner", "Lockfile CVEs"]]],
     ["Token Optimization Stack:", [["rtk", "Rust Token Killer"], ["graphify", "Local AST knowledge graph"], ["headroom", "Optional local proxy"]]]
   ];
-  console.log("LoopCraft OL v6.0.0 — Workstation Health Check (loopcraft doctor)");
+  console.log(`LoopCraft OL v${getOsVersion()} — Workstation Health Check (loopcraft doctor)`);
   for (const [title, items] of groups) {
     console.log(`\n${title}`);
     for (const [bin, desc] of items) {
@@ -1090,7 +1090,7 @@ function cmdDoctor() {
       console.log(`  ${ok ? "✅" : "⚠️ "} ${label.padEnd(26)} ${desc}`);
     }
   }
-  console.log("\nLoopCraft v6.0.0 Wiring:");
+  console.log(`\nLoopCraft v${getOsVersion()} Wiring:`);
   for (const p of [
     path.join(LC_HOME, "skills", "loopcraft", "SKILL.md"),
     path.join(LC_HOME, "agents.json"),

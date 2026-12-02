@@ -1,8 +1,8 @@
 ---
 name: loopcraft
-description: LoopCraft OL v6.0.0 — Local orchestration & governance layer across Antigravity, Gemini CLI, Claude Code & Codex CLI. Wake with /loopcraft (<ticket-id|goal> | observer|governed|patrol|autonomous|bare|resume|handoff|retro|off) or 'boot LoopCraft OL'. Persona context, Jira ticketing, localhost Control Plane, subagents, brownfield gates & HTML Proof Bundles.
+description: LoopCraft OL v6.1.0 — Local orchestration & governance layer across Antigravity, Gemini CLI, Claude Code & Codex CLI. Wake with /loopcraft (<ticket-id|goal> | observer|governed|patrol|autonomous|bare|resume|handoff|retro|off) or 'boot LoopCraft OL'. Persona context, Jira ticketing, localhost Control Plane, subagents, brownfield gates & HTML Proof Bundles.
 ---
-# LOOPCRAFT OL v6.0.0 — MICRO-KERNEL
+# LOOPCRAFT OL v6.1.0 — MICRO-KERNEL
 
 Stay dormant in plain chats. Activate on `/loopcraft` or `"boot LoopCraft OL"`. Lead with **BLUF**; keep prose terse and signal-dense (no filler narration; preserve exact code, commands, and errors).
 

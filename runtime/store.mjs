@@ -1,5 +1,5 @@
 /**
- * LoopCraft Orchestration Layer (LoopCraft OL) v6.0.0 — Core State, Workspace, Persona, Skill Matrix & Kanban Store
+ * LoopCraft Orchestration Layer (LoopCraft OL) v6.1.0 — Core State, Workspace, Persona, Skill Matrix & Kanban Store
  * Separates OS defaults (~/.loopcraft/*.json) from User State (~/.loopcraft/user/*).
  */
 
@@ -1066,8 +1066,8 @@ export function deleteTicket(enclaveName, ticketId) {
 export const USER_SCHEMA_VERSION = 1;
 
 export function getOsVersion() {
-  const pkg = readJsonSafe(path.join(PKG_ROOT, "package.json"), { version: "6.0.0" });
-  return String(pkg.version || "6.0.0");
+  const pkg = readJsonSafe(path.join(PKG_ROOT, "package.json"), { version: "6.1.0" });
+  return String(pkg.version || "6.1.0");
 }
 
 export function getInstalledManifestPath() {

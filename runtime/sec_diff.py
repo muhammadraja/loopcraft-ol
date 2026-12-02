@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""LoopCraft OL v6.0.0 — Deterministic brownfield vulnerability ratcheting for Trivy & OSV-Scanner."""
+"""LoopCraft OL v6.1.0 — Deterministic brownfield vulnerability ratcheting for Trivy & OSV-Scanner."""
 
 import argparse
 import json

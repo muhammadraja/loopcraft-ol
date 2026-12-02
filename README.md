@@ -10,7 +10,8 @@
     <a href="#6-screen-installer">6-Screen Installer</a> ·
     <a href="#ticket-to-proof-pipeline">Ticket-to-Proof Pipeline</a> ·
     <a href="#architecture">Architecture</a> ·
-    <a href="#cli-reference">CLI Reference</a>
+    <a href="#cli-reference">CLI Reference</a> ·
+    <a href="./docs/ROADMAP.md">Roadmap</a>
   </p>
 </div>
 
@@ -47,7 +48,7 @@ npm start
 
 Most AI coding setups either trap you inside a single vendor's desktop app or bury your context window under 20+ conflicting plugins before you write a single line of code. **LoopCraft Orchestration Layer** gives you one lightweight, vendor-neutral governance layer starting safely at `L1` (`governed`).
 
-| Capability | Prompt-Only Frameworks (`Superpowers`, `GSD`) | Vendor Desktop Apps (`Claude Code`, `Codex`, `Cursor`) | **LoopCraft OL (`v6.0.0`)** |
+| Capability | Prompt-Only Frameworks (`Superpowers`, `GSD`) | Vendor Desktop Apps (`Claude Code`, `Codex`, `Cursor`) | **LoopCraft OL (`v6.1.0`)** |
 | :--- | :--- | :--- | :--- |
 | **Turn-0 Context Footprint** | 15k–45k tokens of overlapping rules &amp; agents | Single-vendor session state | **`<3.1 KB` micro-kernel** + `<350`-token `loopcraft context` + `omitClaudeMd` subagents |
 | **Multi-Harness Orchestration** | Manual markdown copy-paste | Locked to one model family | **Compiles 6 native subagents** across Claude Code, Antigravity, Gemini CLI &amp; Codex CLI |
@@ -123,6 +124,12 @@ The Control Plane (`http://127.0.0.1:4318`) ships Jira's 5 familiar stages out o
 | `loopcraft update [--check]` | Self-updater supporting both `npm` installs and clean `git-clone` forks |
 | `loopcraft doctor` | Audit runtimes, `4/4` OSS security scanners, token tools, and subagent wiring |
 | `loopcraft uninstall [--purge]` | Cleanly remove runtime shims &amp; hooks (preserves `~/.loopcraft/user/` unless `--purge`) |
+
+---
+
+## Roadmap
+
+LoopCraft OL follows a **Thin Brain + Real-World Dogfooding First** strategy—keeping orchestration, memory, and verification lightweight while delegating execution loops to native harnesses (`Antigravity`, `Claude Code`, `Gemini CLI`, `Codex CLI`). See [`docs/ROADMAP.md`](./docs/ROADMAP.md) for the 3-stage operating model and milestones (`v6.1.0` → `v6.3.0`).
 
 ---
 
