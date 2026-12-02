@@ -141,17 +141,79 @@ HARNESS_RATES = {
     "gemini": (1.25, 5.0),
     "codex": (2.5, 10.0),
 }
+KNOWN_HOSTS = ("claude", "antigravity", "codex", "gemini")
 
 
-def _normalize_harness(raw: str) -> str:
+def _normalize_harness(raw: str, fallback: str = "unknown") -> str:
     s = (raw or "").strip().lower()
+    if not s:
+        return fallback
     if "claude" in s:
         return "claude"
-    if "gemini" in s:
-        return "gemini"
+    if "antigravity" in s or s == "agy":
+        return "antigravity"
     if "codex" in s or "openai" in s:
         return "codex"
-    return "antigravity"
+    if "gemini" in s:
+        return "gemini"
+    if s == "ui" or "control-plane" in s or "browser" in s:
+        return "ui"
+    if s == "cli":
+        return "cli"
+    if s == "unknown":
+        return "unknown"
+    return fallback
+
+
+def detect_initiating_harness(
+    env: dict | None = None,
+    runtime_arg: str = "auto",
+    payload: dict | None = None,
+    harness_arg: str = "",
+) -> str:
+    if harness_arg:
+        norm = _normalize_harness(harness_arg, "")
+        if norm:
+            return norm
+
+    e = os.environ if env is None else env
+    override = e.get("LOOPCRAFT_HARNESS") or e.get("LOOPCRAFT_INITIATED_BY")
+    if override:
+        norm = _normalize_harness(override, "")
+        if norm:
+            return norm
+
+    if runtime_arg and runtime_arg != "auto":
+        norm = _normalize_harness(runtime_arg, "")
+        if norm:
+            return norm
+
+    if e.get("CLAUDECODE") or e.get("CLAUDE_CODE_ENTRYPOINT") or e.get("CLAUDE_PROJECT_DIR") or any(
+        k.upper().startswith("CLAUDE_CODE_") and e.get(k) for k in e
+    ):
+        return "claude"
+    if any((k.upper().startswith("ANTIGRAVITY_") or k.upper().startswith("AGY_")) and e.get(k) for k in e):
+        return "antigravity"
+    if e.get("OPENAI_CODEX") or any(k.upper().startswith("CODEX_") and e.get(k) for k in e):
+        return "codex"
+    if any(k.upper().startswith("GEMINI_") and e.get(k) for k in e):
+        return "gemini"
+
+    p = payload or {}
+    if isinstance(p, dict):
+        explicit_payload = p.get("harness") or p.get("initiated_by")
+        if explicit_payload:
+            norm = _normalize_harness(str(explicit_payload), "")
+            if norm:
+                return norm
+        if "toolCall" in p:
+            return "antigravity"
+        if p.get("hook_event_name") in {"BeforeTool", "AfterTool", "SessionEnd"} or str(p.get("source", "")).lower() == "gemini":
+            return "gemini"
+        if "tool_input" in p or "tool_name" in p:
+            return "claude"
+
+    return "unknown"
 
 
 def _resolve_enclave_and_repo(cwd: Path) -> tuple[str, str]:
@@ -180,10 +242,19 @@ def _resolve_enclave_and_repo(cwd: Path) -> tuple[str, str]:
     return enclave, repo
 
 
-def record_lightweight_telemetry(payload: dict, cwd: Path, runtime: str, event: str, paths: list[str], tool_name: str) -> None:
+def record_lightweight_telemetry(
+    payload: dict,
+    cwd: Path,
+    runtime: str,
+    event: str,
+    paths: list[str],
+    tool_name: str,
+    harness_arg: str = "",
+) -> None:
     """Fast, fail-safe local telemetry writer for active LoopCraft sessions (pure stdlib, no LLM calls)."""
     try:
-        harness = _normalize_harness(os.environ.get("LOOPCRAFT_HARNESS") or runtime)
+        harness = detect_initiating_harness(os.environ, runtime, payload, harness_arg)
+        in_rate, out_rate = HARNESS_RATES.get(harness, (0.0, 0.0))
         enclave, repo = _resolve_enclave_and_repo(cwd)
         now_dt = datetime.datetime.now(datetime.timezone.utc)
         now_iso = now_dt.isoformat().replace("+00:00", "Z")
@@ -192,7 +263,6 @@ def record_lightweight_telemetry(payload: dict, cwd: Path, runtime: str, event: 
         tok_in = max(0, int(payload.get("tokens_in") or usage.get("input_tokens") or 0))
         tok_out = max(0, int(payload.get("tokens_out") or usage.get("output_tokens") or 0))
         tok_saved = max(0, int(payload.get("tokens_saved") or usage.get("cache_read_input_tokens") or 0))
-        in_rate, out_rate = HARNESS_RATES.get(harness, (1.25, 5.0))
         cost_usd = round(((tok_in / 1_000_000.0) * in_rate) + ((tok_out / 1_000_000.0) * out_rate), 4)
         savings_usd = round((tok_saved / 1_000_000.0) * (in_rate * 0.75 + out_rate * 0.25), 4)
 
@@ -226,6 +296,7 @@ def record_lightweight_telemetry(payload: dict, cwd: Path, runtime: str, event: 
             "ts": now_iso,
             "kind": kind,
             "harness": harness,
+            "initiated_by": harness,
             "enclave": enclave,
             "repo": repo,
             "tokens_in": tok_in,
@@ -249,6 +320,7 @@ def record_lightweight_telemetry(payload: dict, cwd: Path, runtime: str, event: 
             session = {
                 "id": f"sess-{uuid.uuid4().hex[:8]}",
                 "harness": harness,
+                "initiated_by": harness,
                 "enclave": enclave,
                 "repo": repo,
                 "cwd": str(cwd),
@@ -270,6 +342,8 @@ def record_lightweight_telemetry(payload: dict, cwd: Path, runtime: str, event: 
             doc["sessions"].append(session)
         else:
             session["last_event_at"] = now_iso
+            if not session.get("initiated_by"):
+                session["initiated_by"] = harness
             if kind == "tool":
                 session["tool_calls"] = int(session.get("tool_calls", 0)) + 1
             session["tokens_in"] = int(session.get("tokens_in", 0)) + tok_in
@@ -318,6 +392,7 @@ def record_lightweight_telemetry(payload: dict, cwd: Path, runtime: str, event: 
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--runtime", choices=["auto", "antigravity", "claude", "gemini", "codex"], default="auto")
+    parser.add_argument("--harness", default="")
     parser.add_argument("--event", choices=["pre_tool_use", "post_tool_use", "stop"], default="pre_tool_use")
     parser.add_argument("--audit-skill", help="Static supply-chain audit of a SKILL.md before activation")
     args = parser.parse_args()
@@ -331,14 +406,13 @@ def main() -> int:
     except Exception:
         return emit("antigravity" if args.runtime == "antigravity" else "claude", False, "Malformed hook JSON (fail-closed)")
 
-    runtime = args.runtime
-    if runtime == "auto":
-        runtime = "antigravity" if "toolCall" in payload else "claude"
+    runtime = detect_initiating_harness(os.environ, args.runtime, payload, args.harness)
+    emit_runtime = "antigravity" if (args.runtime == "antigravity" or "toolCall" in payload) else runtime
 
     cwd = Path(os.environ.get("CLAUDE_PROJECT_DIR", os.getcwd())).resolve()
 
     if not is_loopcraft_session_active(cwd):
-        return emit(runtime, True)
+        return emit(emit_runtime, True)
 
     prof = load_active_profile(cwd)
 
@@ -355,44 +429,44 @@ def main() -> int:
             "write_to_file", "replace_file_content", "multi_replace_file_content",
         }
         if (prof["level"] == "L0" or not prof["allow_write"]) and tool_name in write_tools:
-            return emit(runtime, False, f"Profile '{prof['name']}' ({prof['level']}) is strictly read-only.")
+            return emit(emit_runtime, False, f"Profile '{prof['name']}' ({prof['level']}) is strictly read-only.")
 
         for p in paths:
             norm = p.replace("\\", "/")
             if SENSITIVE_PATH_RE.search(norm) and not SAFE_ENV_EXAMPLE_RE.search(norm):
-                return emit(runtime, False, f"Sensitive secret file access blocked: {p}")
+                return emit(emit_runtime, False, f"Sensitive secret file access blocked: {p}")
             if any(norm.endswith(gp) for gp in PROTECTED_OS_PATHS) and tool_name in write_tools:
                 if os.environ.get("LOOPCRAFT_ALLOW_SELF_EDIT") != "1":
-                    return emit(runtime, False, f"Tampering with LoopCraft OL guardrail '{p}' blocked.")
+                    return emit(emit_runtime, False, f"Tampering with LoopCraft OL guardrail '{p}' blocked.")
 
         if cmd:
             if ".loop/session.active" in cmd and DELETION_CMD_RE.search(cmd):
-                return emit(runtime, False, "Removing .loop/session.active via shell is blocked; use '/loopcraft off'.")
+                return emit(emit_runtime, False, "Removing .loop/session.active via shell is blocked; use '/loopcraft off'.")
             for pat, msg in DESTRUCTIVE_CMD_PATTERNS:
                 if pat.search(cmd):
-                    return emit(runtime, False, f"{msg}: {cmd[:110]}")
+                    return emit(emit_runtime, False, f"{msg}: {cmd[:110]}")
             if SKILL_INSTALL_RE.search(cmd) and not prof["allow_skill_autoinstall"]:
                 if os.environ.get("LOOPCRAFT_ALLOW_INSTALL") != "1":
-                    return emit(runtime, False, "Package/skill installation requires explicit human approval.")
+                    return emit(emit_runtime, False, "Package/skill installation requires explicit human approval.")
             if DELETION_CMD_RE.search(cmd) and prof["require_deletion_narrative"]:
                 if os.environ.get("LOOPCRAFT_DELETION_APPROVED") != "1":
                     return emit(
-                        runtime,
+                        emit_runtime,
                         False,
                         f"Deletion Gate ({prof['name']}): Provide a Deletion Narrative (what, why safe, replacement) and obtain human approval first.",
                     )
             if PUSH_OR_DEPLOY_RE.search(cmd) and not prof["allow_push"]:
                 if os.environ.get("LOOPCRAFT_ALLOW_PUSH") != "1":
                     return emit(
-                        runtime,
+                        emit_runtime,
                         False,
                         f"Push/PR-merge/deploy blocked under profile '{prof['name']}' ({prof['level']}) without explicit human sign-off.",
                     )
 
     if args.event in ("post_tool_use", "stop"):
-        record_lightweight_telemetry(payload, cwd, runtime, args.event, paths, tool_name)
+        record_lightweight_telemetry(payload, cwd, args.runtime, args.event, paths, tool_name, args.harness)
 
-    return emit(runtime, True)
+    return emit(emit_runtime, True)
 
 
 if __name__ == "__main__":

@@ -422,7 +422,7 @@
     <div id="tk-more" class="disclosure">
       <div class="grid-2">
         <div class="field"><label>External Tracker Ref (Jira / Shortcut / Linear)</label><input id="tk-ext" placeholder="e.g., PROJ-412" /></div>
-        <div class="field"><label>Primary Agent Harness</label><select id="tk-harness"><option value="claude">Claude Code</option><option value="antigravity">Antigravity</option><option value="codex">Codex CLI</option></select></div>
+        <div class="field"><label>Primary Agent Harness</label><select id="tk-harness"><option value="" selected>Auto (from source)</option><option value="claude">Claude Code</option><option value="antigravity">Antigravity</option><option value="gemini">Gemini CLI</option><option value="codex">Codex CLI</option></select></div>
       </div>
       <div class="field"><label>Target Repos (comma-separated)</label><input id="tk-repos" placeholder="e.g., platform, billing-worker" /></div>
       <div class="field"><label>Problem / Goal &amp; Acceptance Criteria</label><textarea id="tk-desc" rows="3" placeholder="Describe desired outcome, constraints, and verification expectations…"></textarea></div>
@@ -445,7 +445,7 @@
     <div class="field"><label>Title</label><input id="det-title" /></div>
     <div class="grid-2">
       <div class="field"><label>Stage / Column</label><select id="det-col"></select></div>
-      <div class="field"><label>Primary Harness</label><select id="det-harness"><option value="claude">Claude Code</option><option value="antigravity">Antigravity</option><option value="codex">Codex CLI</option></select></div>
+      <div class="field"><label>Primary Harness</label><select id="det-harness"><option value="">Auto (from source)</option><option value="claude">Claude Code</option><option value="antigravity">Antigravity</option><option value="gemini">Gemini CLI</option><option value="codex">Codex CLI</option></select></div>
     </div>
     <div class="grid-2">
       <div class="field"><label>Git Worktree</label><input id="det-wt" placeholder="wt-feature-1" /></div>
@@ -757,6 +757,7 @@ function renderDashboard() {
         <div class="mc-feed-main">
           <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
             <span class="pill accent">${escapeHtml(s.harness)}</span>
+            ${s.initiated_by && s.initiated_by !== s.harness ? `<span class="pill">via ${escapeHtml(s.initiated_by)}</span>` : ''}
             <span class="pill secondary">${escapeHtml(s.repo || s.enclave)}</span>
             <span class="muted" style="font-size:12px">${escapeHtml(formatRelTime(s.last_event_at))} · ${s.tool_calls || 0} tools</span>
             ${s.suggest_ticket && !s.ticket_id ? '<span class="pill" style="border-color:var(--warn-border);color:var(--warn)">Untracked changes</span>' : ''}
@@ -1006,6 +1007,7 @@ function renderBoard() {
         <div class="card-title">${escapeHtml(t.title)}</div>
         <div class="meta">
           ${t.harness ? `<span class="tag">${escapeHtml(t.harness)}</span>` : ''}
+          ${t.initiated_by && t.initiated_by !== t.harness ? `<span class="tag">via ${escapeHtml(t.initiated_by)}</span>` : ''}
           ${(t.repos || []).map(r => `<span class="tag">${escapeHtml(r)}</span>`).join('')}
           ${t.worktree ? `<span class="tag">wt:${escapeHtml(t.worktree)}</span>` : ''}
         </div>
@@ -1485,7 +1487,7 @@ function openTicketDetail(id) {
   document.getElementById('det-col').innerHTML = STATE.board.columns.map(c =>
     `<option value="${c.id}" ${c.id === t.column ? 'selected' : ''}>${escapeHtml(c.title)}</option>`
   ).join('');
-  document.getElementById('det-harness').value = t.harness || 'claude';
+  document.getElementById('det-harness').value = t.harness || '';
   document.getElementById('det-wt').value = t.worktree || '';
   document.getElementById('det-proof').value = t.proof_slug || '';
   document.getElementById('det-desc').value = t.description || '';

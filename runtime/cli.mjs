@@ -80,7 +80,9 @@ import {
   listSessions,
   promoteSessionToTicket,
   recordTelemetryEvent,
-  computeDashboardMetrics
+  computeDashboardMetrics,
+  detectInitiatingHarness,
+  HARNESS_META
 } from "./store.mjs";
 import {
   BUNDLED_SKILLS,
@@ -497,6 +499,7 @@ function cmdContext(args) {
   const overrideTag = ws.profile_source === ".loop/config.json" ? " [via .loop/config.json]" : "";
   const payload = {
     version: getOsVersion(),
+    initiating_harness: detectInitiatingHarness(process.env, process.argv, "cli"),
     persona: `${ws.persona.title} (${ws.persona.work_mode})`,
     persona_note: ws.persona.note || "",
     profile: `${ws.profile} (${ws.level}: ${ws.level_name})${overrideTag}`,
@@ -623,6 +626,7 @@ function cmdTicket(args) {
       process.exit(1);
     }
     const repos = flags.repos ? String(flags.repos).split(",").map(s => s.trim()).filter(Boolean) : [];
+    const detected = detectInitiatingHarness(process.env, process.argv, "cli");
     const t = createTicket(enc, {
       title,
       description: flags.desc || "",
@@ -632,7 +636,8 @@ function cmdTicket(args) {
       external_ref: flags["external-ref"] || "",
       repos,
       worktree: flags.worktree || "",
-      harness: flags.harness || ""
+      harness: flags.harness || (HARNESS_META[detected] ? detected : ""),
+      initiated_by: detected
     });
     if (flags.json) return console.log(JSON.stringify(t, null, 2));
     console.log(`✅ Created ${t.id} [${t.column_title}] (${enc}): ${t.title}`);
@@ -912,12 +917,14 @@ function cmdSession(args) {
       if (!existing.split(/\r?\n/).includes(".loop/")) fs.appendFileSync(excludeFile, "\n.loop/\n", "utf8");
     }
     try {
+      const harness = detectInitiatingHarness(process.env, process.argv, "cli");
       recordTelemetryEvent({
         kind: "session_start",
         enclave: enc,
         repo: path.basename(process.cwd()),
         cwd: process.cwd(),
-        harness: process.env.LOOPCRAFT_HARNESS || "antigravity",
+        harness,
+        initiated_by: harness,
         status: "active",
         summary: `Started LoopCraft session in ${path.basename(process.cwd())}`
       });
@@ -926,12 +933,14 @@ function cmdSession(args) {
   } else if (action === "stop") {
     if (fs.existsSync(marker)) fs.unlinkSync(marker);
     try {
+      const harness = detectInitiatingHarness(process.env, process.argv, "cli");
       recordTelemetryEvent({
         kind: "session_stop",
         enclave: enc,
         repo: path.basename(process.cwd()),
         cwd: process.cwd(),
-        harness: process.env.LOOPCRAFT_HARNESS || "antigravity",
+        harness,
+        initiated_by: harness,
         status: "completed",
         summary: `Stopped LoopCraft session in ${path.basename(process.cwd())}`
       });
@@ -952,7 +961,11 @@ function cmdIntake(args) {
   }
   const ws = resolveWorkspace(process.cwd());
   const enc = flags.enclave || (ws.enclave !== "unbound" ? ws.enclave : "");
-  const res = smartIntakeTicket(promptText, { enclave: enc, defaultHarness: flags.harness || "" });
+  const res = smartIntakeTicket(promptText, {
+    enclave: enc,
+    defaultHarness: flags.harness || "",
+    initiatedBy: detectInitiatingHarness(process.env, process.argv, "cli")
+  });
   if (flags.json) return console.log(JSON.stringify(res, null, 2));
   console.log(`✅ Routed ${res.ticket.id} [${res.ticket.column_title} · ${res.ticket.priority} · ${res.ticket.type}] -> enclave '${res.routing.enclave}': ${res.ticket.title}`);
 }
@@ -989,9 +1002,11 @@ function cmdTelemetry(args) {
   const enc = flags.enclave || (ws.enclave !== "unbound" ? ws.enclave : "default");
   if (sub === "log") {
     const files = flags.files ? String(flags.files).split(",").map(s => s.trim()).filter(Boolean) : [];
+    const harness = detectInitiatingHarness(process.env, process.argv, "cli");
     const res = recordTelemetryEvent({
       kind: flags.kind || "tool",
-      harness: flags.harness || "antigravity",
+      harness,
+      initiated_by: harness,
       enclave: enc,
       repo: flags.repo || path.basename(process.cwd()),
       cwd: process.cwd(),

@@ -914,6 +914,7 @@ function renderTicketMarkdown(ticket) {
     `repos: ${JSON.stringify(ticket.repos || [])}`,
     `worktree: ${JSON.stringify(ticket.worktree || "")}`,
     `harness: ${JSON.stringify(ticket.harness || "")}`,
+    `initiated_by: ${JSON.stringify(ticket.initiated_by || "")}`,
     `proof_slug: ${JSON.stringify(ticket.proof_slug || "")}`,
     `created_at: ${ticket.created_at}`,
     `updated_at: ${ticket.updated_at}`,
@@ -950,6 +951,9 @@ export function createTicket(enclaveName, input) {
   const chosenCol = board.columns.find(c => c.id === input.column || c.title.toLowerCase() === String(input.column || "").toLowerCase()) || defaultCol;
   const now = new Date().toISOString();
 
+  const resolvedHarness = input.harness ? normalizeHarness(input.harness, { fallback: String(input.harness || "").trim() }) : "";
+  const resolvedInitiatedBy = normalizeHarness(input.initiated_by || resolvedHarness || "", { fallback: "" });
+
   const ticket = {
     id,
     enclave: enc,
@@ -963,7 +967,8 @@ export function createTicket(enclaveName, input) {
     external_ref: String(input.external_ref || "").trim(),
     repos: Array.isArray(input.repos) ? input.repos : [],
     worktree: String(input.worktree || "").trim(),
-    harness: String(input.harness || "").trim(),
+    harness: resolvedHarness,
+    initiated_by: resolvedInitiatedBy,
     proof_slug: String(input.proof_slug || "").trim(),
     acceptance: Array.isArray(input.acceptance) ? input.acceptance : [],
     created_at: now,
@@ -998,7 +1003,7 @@ export function updateTicket(enclaveName, ticketId, patch) {
     ticket.stage = col.stage;
   }
 
-  for (const field of ["title", "description", "priority", "type", "external_ref", "worktree", "harness", "proof_slug"]) {
+  for (const field of ["title", "description", "priority", "type", "external_ref", "worktree", "harness", "initiated_by", "proof_slug"]) {
     if (patch[field] !== undefined) ticket[field] = String(patch[field]).trim();
   }
   if (Array.isArray(patch.repos)) ticket.repos = patch.repos;
@@ -1021,6 +1026,7 @@ export function updateTicket(enclaveName, ticketId, patch) {
       } catch {}
     }
     try {
+      const doneHarness = ticket.harness || ticket.initiated_by || detectInitiatingHarness(process.env, [], "cli");
       appendEnclaveHistory(enc, {
         event: "ticket_completed",
         ticket_id: ticket.id,
@@ -1028,6 +1034,7 @@ export function updateTicket(enclaveName, ticketId, patch) {
         type: ticket.type,
         priority: ticket.priority,
         harness: ticket.harness || "",
+        initiated_by: ticket.initiated_by || ticket.harness || "",
         repos: ticket.repos || [],
         proof_slug: ticket.proof_slug || "",
         worktree: ticket.worktree || ""
@@ -1035,7 +1042,8 @@ export function updateTicket(enclaveName, ticketId, patch) {
       recordTelemetryEvent({
         kind: "ticket_completed",
         enclave: enc,
-        harness: ticket.harness || "antigravity",
+        harness: doneHarness,
+        initiated_by: ticket.initiated_by || doneHarness,
         repo: (ticket.repos || [])[0] || "",
         summary: `Completed ${ticket.id}: ${ticket.title}`,
         ticket_id: ticket.id
@@ -1238,13 +1246,15 @@ export function installSkillSafely(skillId) {
 }
 
 // ── Environment Probe ───────────────────────────────────────────────────────
-export function probeEnvironment() {
+export function probeEnvironment(env = process.env, argv = process.argv) {
   const h = getHome();
+  const detectedHost = detectInitiatingHarness(env, argv, "");
+  const initiatingHarness = HARNESS_META[detectedHost] ? detectedHost : "unknown";
   const runtimes = [
-    { id: "claude", name: "Claude Code", ok: fs.existsSync(path.join(h, ".claude")) || hasBin("claude") },
-    { id: "antigravity", name: "Antigravity", ok: fs.existsSync(path.join(h, ".agents")) || hasBin("agy") },
-    { id: "gemini", name: "Gemini CLI", ok: fs.existsSync(path.join(h, ".gemini")) || hasBin("gemini") },
-    { id: "codex", name: "Codex CLI", ok: fs.existsSync(path.join(h, ".codex")) || hasBin("codex") }
+    { id: "claude", name: "Claude Code", ok: fs.existsSync(path.join(h, ".claude")) || hasBin("claude"), primary: initiatingHarness === "claude" },
+    { id: "antigravity", name: "Antigravity", ok: fs.existsSync(path.join(h, ".agents")) || hasBin("agy"), primary: initiatingHarness === "antigravity" },
+    { id: "gemini", name: "Gemini CLI", ok: fs.existsSync(path.join(h, ".gemini")) || hasBin("gemini"), primary: initiatingHarness === "gemini" },
+    { id: "codex", name: "Codex CLI", ok: fs.existsSync(path.join(h, ".codex")) || hasBin("codex"), primary: initiatingHarness === "codex" }
   ];
   const scanners = ["gitleaks", "opengrep", "trivy", "osv-scanner"].map(id => ({
     id,
@@ -1258,6 +1268,8 @@ export function probeEnvironment() {
     installed: isInstalled(),
     manifest: loadInstalledManifest(),
     platform: process.platform,
+    initiating_harness: initiatingHarness,
+    initiating_harness_label: getHarnessMeta(initiatingHarness).label,
     system: [
       { id: "node", name: "Node.js", version: process.version, ok: true },
       { id: "python3", name: "Python 3", version: (pyRes.stdout || pyRes.stderr || "").trim().replace(/^Python\s+/i, "") || "missing", ok: pyRes.status === 0 },
@@ -1527,14 +1539,76 @@ export const HARNESS_META = {
   codex: { id: "codex", label: "Codex CLI", color: "#FB923C", in_per_m: 2.5, out_per_m: 10.0 }
 };
 
-export function normalizeHarness(raw) {
+export const SOURCE_META = {
+  ...HARNESS_META,
+  ui: { id: "ui", label: "Control Plane UI", color: "#94A3B8", in_per_m: 0, out_per_m: 0 },
+  cli: { id: "cli", label: "CLI", color: "#94A3B8", in_per_m: 0, out_per_m: 0 },
+  unknown: { id: "unknown", label: "Unknown", color: "#64748B", in_per_m: 0, out_per_m: 0 }
+};
+
+export function normalizeHarness(raw, { fallback = "unknown" } = {}) {
   const s = String(raw || "").trim().toLowerCase();
-  if (!s) return "antigravity";
+  if (!s) return fallback;
   if (s.includes("claude")) return "claude";
-  if (s.includes("gemini")) return "gemini";
-  if (s.includes("codex") || s.includes("openai")) return "codex";
   if (s.includes("antigravity") || s === "agy") return "antigravity";
-  return HARNESS_META[s] ? s : "antigravity";
+  if (s.includes("codex") || s.includes("openai")) return "codex";
+  if (s.includes("gemini")) return "gemini";
+  if (s === "ui" || s.includes("control-plane") || s.includes("browser")) return "ui";
+  if (s === "cli") return "cli";
+  if (s === "unknown") return "unknown";
+  return SOURCE_META[s] ? s : fallback;
+}
+
+export function getHarnessMeta(raw) {
+  const id = normalizeHarness(raw, { fallback: "unknown" });
+  return SOURCE_META[id] || SOURCE_META.unknown;
+}
+
+export function detectInitiatingHarness(env = process.env, argv = process.argv, callerHint = "") {
+  const args = Array.isArray(argv) ? argv : [];
+  for (let i = 0; i < args.length; i++) {
+    const a = String(args[i] || "");
+    if (a === "--harness" && i + 1 < args.length) {
+      const norm = normalizeHarness(args[i + 1], { fallback: "" });
+      if (norm) return norm;
+    } else if (a.startsWith("--harness=")) {
+      const norm = normalizeHarness(a.slice("--harness=".length), { fallback: "" });
+      if (norm) return norm;
+    } else if (a === "--runtime" && i + 1 < args.length && String(args[i + 1]).toLowerCase() !== "auto") {
+      const norm = normalizeHarness(args[i + 1], { fallback: "" });
+      if (norm) return norm;
+    } else if (a.startsWith("--runtime=")) {
+      const val = a.slice("--runtime=".length);
+      if (val.toLowerCase() !== "auto") {
+        const norm = normalizeHarness(val, { fallback: "" });
+        if (norm) return norm;
+      }
+    }
+  }
+  const e = env || {};
+  const override = e.LOOPCRAFT_HARNESS || e.LOOPCRAFT_INITIATED_BY;
+  if (override) {
+    const norm = normalizeHarness(override, { fallback: "" });
+    if (norm) return norm;
+  }
+  const keys = Object.keys(e);
+  if (e.CLAUDECODE || e.CLAUDE_CODE_ENTRYPOINT || e.CLAUDE_PROJECT_DIR || keys.some(k => /^CLAUDE_CODE_/i.test(k) && e[k])) {
+    return "claude";
+  }
+  if (keys.some(k => /^(ANTIGRAVITY_|AGY_)/i.test(k) && e[k])) {
+    return "antigravity";
+  }
+  if (e.OPENAI_CODEX || keys.some(k => /^CODEX_/i.test(k) && e[k])) {
+    return "codex";
+  }
+  if (keys.some(k => /^GEMINI_/i.test(k) && e[k])) {
+    return "gemini";
+  }
+  if (callerHint) {
+    const norm = normalizeHarness(callerHint, { fallback: "" });
+    if (norm) return norm;
+  }
+  return "unknown";
 }
 
 export function getTelemetryPath() {
@@ -1596,7 +1670,7 @@ export function listEnclaveHistory(enclaveName, limit = 25) {
 }
 
 function estimateTokenUsd(harnessId, tokensIn, tokensOut, tokensSaved) {
-  const meta = HARNESS_META[normalizeHarness(harnessId)] || HARNESS_META.antigravity;
+  const meta = getHarnessMeta(harnessId);
   const costUsd = ((tokensIn / 1_000_000) * meta.in_per_m) + ((tokensOut / 1_000_000) * meta.out_per_m);
   const blendedRate = (meta.in_per_m * 0.75) + (meta.out_per_m * 0.25);
   const savingsUsd = (tokensSaved / 1_000_000) * blendedRate;
@@ -1621,7 +1695,11 @@ function sanitizeTouchedFiles(files) {
 export function recordTelemetryEvent(payload = {}) {
   const doc = loadTelemetry();
   const ts = payload.ts && !Number.isNaN(Date.parse(payload.ts)) ? new Date(payload.ts).toISOString() : new Date().toISOString();
-  const harness = normalizeHarness(payload.harness || payload.runtime);
+  const rawHarness = payload.harness || payload.runtime;
+  const harness = rawHarness
+    ? normalizeHarness(rawHarness)
+    : detectInitiatingHarness(process.env, [], payload.initiated_by || payload.caller_hint || "cli");
+  const initiatedBy = normalizeHarness(payload.initiated_by || harness, { fallback: harness });
   const enclave = payload.enclave && payload.enclave !== "unbound"
     ? String(payload.enclave)
     : (() => {
@@ -1647,6 +1725,7 @@ export function recordTelemetryEvent(payload = {}) {
     ts,
     kind,
     harness,
+    initiated_by: initiatedBy,
     enclave,
     repo,
     tokens_in: tokensIn,
@@ -1683,6 +1762,7 @@ export function recordTelemetryEvent(payload = {}) {
       session = {
         id: payload.session_id || `sess-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
         harness,
+        initiated_by: initiatedBy,
         enclave,
         repo,
         cwd,
@@ -1696,7 +1776,7 @@ export function recordTelemetryEvent(payload = {}) {
         tokens_saved: tokensSaved,
         cost_usd: costUsd,
         savings_usd: savingsUsd,
-        summary: event.summary || (files.length ? `Edited ${path.basename(files[0])}` : `Active ${HARNESS_META[harness].label} session in ${repo}`),
+        summary: event.summary || (files.length ? `Edited ${path.basename(files[0])}` : `Active ${getHarnessMeta(harness).label} session in ${repo}`),
         suggest_ticket: false,
         suggested_title: "",
         ticket_id: event.ticket_id || ""
@@ -1704,6 +1784,7 @@ export function recordTelemetryEvent(payload = {}) {
       doc.sessions.push(session);
     } else {
       session.last_event_at = ts;
+      if (!session.initiated_by) session.initiated_by = initiatedBy;
       if (cwd && !session.cwd) session.cwd = cwd;
       if (kind === "tool") session.tool_calls = (session.tool_calls || 0) + 1;
       session.tokens_in = (session.tokens_in || 0) + tokensIn;
@@ -1777,7 +1858,7 @@ export function promoteSessionToTicket(sessionId, overrides = {}) {
   const filesBlock = touched.length ? `\n\nTouched files:\n${touched.map(f => `- ${f}`).join("\n")}` : "";
   const description = String(
     overrides.description ||
-    `Promoted from ${HARNESS_META[normalizeHarness(session.harness)].label} session (${session.id}) in \`${session.repo || enc}\`.${filesBlock}`
+    `Promoted from ${getHarnessMeta(session.harness).label} session (${session.id}) in \`${session.repo || enc}\`.${filesBlock}`
   ).trim();
   const board = getBoard(enc);
   const readyCol = board.columns.find(c => c.stage === "ready") || board.columns.find(c => c.stage === "backlog") || board.columns[0];
@@ -1790,6 +1871,7 @@ export function promoteSessionToTicket(sessionId, overrides = {}) {
     type: overrides.type || "feature",
     repos: Array.isArray(overrides.repos) ? overrides.repos : (session.repo ? [session.repo] : []),
     harness: overrides.harness || session.harness || "",
+    initiated_by: overrides.initiated_by || session.initiated_by || session.harness || "",
     acceptance: [
       "Changes reviewed and scoped cleanly to the ticket",
       "Relevant tests / verification pass (exit 0)"
@@ -1805,14 +1887,15 @@ export function promoteSessionToTicket(sessionId, overrides = {}) {
     session_id: session.id,
     ticket_id: ticket.id,
     title: ticket.title,
-    harness: session.harness,
+    harness: ticket.harness || session.harness,
+    initiated_by: ticket.initiated_by || session.initiated_by || session.harness,
     files_count: touched.length
   });
 
   return { ticket, session, already_promoted: false };
 }
 
-export function smartIntakeTicket(rawText, { enclave = "", defaultHarness = "" } = {}) {
+export function smartIntakeTicket(rawText, { enclave = "", defaultHarness = "", initiatedBy = "" } = {}) {
   const cleanedRaw = String(rawText || "").trim();
   if (!cleanedRaw) throw new Error("Prompt text is required for Smart Intake.");
 
@@ -1836,12 +1919,13 @@ export function smartIntakeTicket(rawText, { enclave = "", defaultHarness = "" }
     type = "chore";
   }
 
-  let harness = normalizeHarness(defaultHarness || "");
-  if (!defaultHarness) harness = "";
+  const resolvedInitiator = normalizeHarness(initiatedBy || defaultHarness || "", { fallback: "" }) || detectInitiatingHarness(process.env, [], "cli");
+  let harness = defaultHarness ? normalizeHarness(defaultHarness, { fallback: "" }) : "";
   if (/\bclaude\b/i.test(cleanedRaw)) harness = "claude";
   else if (/\bgemini\b/i.test(cleanedRaw)) harness = "gemini";
   else if (/\bcodex\b/i.test(cleanedRaw)) harness = "codex";
   else if (/\bantigravity\b/i.test(cleanedRaw)) harness = "antigravity";
+  if (!harness && HARNESS_META[resolvedInitiator]) harness = resolvedInitiator;
 
   const ws = resolveEnclaveWorkspace(targetEnclave, process.cwd());
   const topo = ws.workspace_path ? detectTopology(ws.workspace_path) : { repos: [] };
@@ -1895,13 +1979,15 @@ export function smartIntakeTicket(rawText, { enclave = "", defaultHarness = "" }
     type,
     repos: matchedRepos,
     harness,
+    initiated_by: resolvedInitiator,
     acceptance: acceptanceByType[type] || acceptanceByType.feature
   });
 
   recordTelemetryEvent({
     kind: "intake",
     enclave: targetEnclave,
-    harness: harness || "antigravity",
+    harness: harness || resolvedInitiator,
+    initiated_by: resolvedInitiator,
     repo: matchedRepos[0] || targetEnclave,
     summary: `Smart intake ${ticket.id}: ${ticket.title}`,
     ticket_id: ticket.id
@@ -1913,6 +1999,8 @@ export function smartIntakeTicket(rawText, { enclave = "", defaultHarness = "" }
     title: ticket.title,
     priority: ticket.priority,
     type: ticket.type,
+    harness: ticket.harness,
+    initiated_by: ticket.initiated_by,
     repos: ticket.repos
   });
 
@@ -1925,7 +2013,8 @@ export function smartIntakeTicket(rawText, { enclave = "", defaultHarness = "" }
       priority: ticket.priority,
       type: ticket.type,
       repos: ticket.repos,
-      harness: ticket.harness
+      harness: ticket.harness,
+      initiated_by: ticket.initiated_by
     }
   };
 }
@@ -2120,13 +2209,15 @@ export function computeDashboardMetrics(enclaveName = "", opts = {}) {
     const cUsd = Number(ev.cost_usd) || 0;
     const sUsd = Number(ev.savings_usd) || 0;
 
-    b.tokens_in += tIn;
-    b.tokens_out += tOut;
-    b.total_tokens += (tIn + tOut);
-    b.tokens_saved += tSav;
-    b.spend_usd = Number((b.spend_usd + cUsd).toFixed(4));
-    b.savings_usd = Number((b.savings_usd + sUsd).toFixed(4));
-    b.events += 1;
+    if (b) {
+      b.tokens_in += tIn;
+      b.tokens_out += tOut;
+      b.total_tokens += (tIn + tOut);
+      b.tokens_saved += tSav;
+      b.spend_usd = Number((b.spend_usd + cUsd).toFixed(4));
+      b.savings_usd = Number((b.savings_usd + sUsd).toFixed(4));
+      b.events += 1;
+    }
 
     totalIn += tIn;
     totalOut += tOut;
@@ -2193,7 +2284,7 @@ export function computeDashboardMetrics(enclaveName = "", opts = {}) {
       active_tickets: tickets
         .filter(t => t.stage === "active" || t.stage === "gate")
         .slice(0, 4)
-        .map(t => ({ id: t.id, title: t.title, priority: t.priority, stage: t.stage, column_title: t.column_title, harness: t.harness || "" }))
+        .map(t => ({ id: t.id, title: t.title, priority: t.priority, stage: t.stage, column_title: t.column_title, harness: t.harness || "", initiated_by: t.initiated_by || "" }))
     },
     sessions,
     stalled_projects: stalledProjects,

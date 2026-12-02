@@ -6,7 +6,7 @@ import path from "node:path";
 import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { createControlPlaneServer } from "../runtime/server.mjs";
-import { applyUpdate } from "../runtime/store.mjs";
+import { applyUpdate, detectInitiatingHarness, normalizeHarness, probeEnvironment } from "../runtime/store.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const CLI = path.resolve(__dirname, "..", "runtime", "cli.mjs");
@@ -743,6 +743,114 @@ test("Mission Control Dashboard default home, top nav Board access, telemetry, S
     assert.equal(cliIntake.status, 0, cliIntake.stderr);
     const cliIntakeOut = JSON.parse(cliIntake.stdout);
     assert.match(cliIntakeOut.ticket.title, /Polish onboarding UI copy/);
+  } finally {
+    srv.close();
+    process.env.HOME = prevHome;
+    fs.rmSync(fakeHome, { recursive: true, force: true });
+    fs.rmSync(wsDir, { recursive: true, force: true });
+  }
+});
+
+test("Source-aware harness provenance across detectInitiatingHarness, CLI, hooks promotion, Control Plane UI API & installer probe", async () => {
+  // 1. Unit assertions for detectInitiatingHarness & normalizeHarness (zero hardcoded gemini/antigravity bleed)
+  assert.equal(normalizeHarness(""), "unknown");
+  assert.equal(detectInitiatingHarness({}, [], ""), "unknown");
+  assert.notEqual(detectInitiatingHarness({}, [], ""), "gemini");
+  assert.equal(detectInitiatingHarness({}, [], "ui"), "ui");
+  assert.equal(detectInitiatingHarness({ CLAUDECODE: "1" }, [], ""), "claude");
+  assert.equal(detectInitiatingHarness({ CLAUDE_CODE_ENTRYPOINT: "cli" }, [], ""), "claude");
+  assert.equal(detectInitiatingHarness({ ANTIGRAVITY_SESSION_ID: "agy-1", GEMINI_CLI: "1" }, [], ""), "antigravity");
+  assert.equal(detectInitiatingHarness({ CODEX_THREAD_ID: "cdx-1" }, [], ""), "codex");
+  assert.equal(detectInitiatingHarness({ GEMINI_CLI: "1" }, [], ""), "gemini");
+  assert.equal(detectInitiatingHarness({ GEMINI_CLI: "1", LOOPCRAFT_HARNESS: "claude" }, [], ""), "claude");
+  assert.equal(detectInitiatingHarness({ CLAUDECODE: "1" }, ["--harness", "codex"], ""), "codex");
+
+  const fakeHome = fs.mkdtempSync(path.join(os.tmpdir(), "lc-prov-home-"));
+  const wsDir = fs.mkdtempSync(path.join(os.tmpdir(), "lc-prov-ws-"));
+  fs.mkdirSync(path.join(wsDir, ".git"), { recursive: true });
+  const prevHome = process.env.HOME;
+  const cleanEnv = { PATH: process.env.PATH || "/usr/bin:/bin", HOME: fakeHome, TMPDIR: process.env.TMPDIR || os.tmpdir() };
+
+  const initRes = runCli([
+    "init", "--yes", "--no-ui", "--no-skill-install",
+    "--path", wsDir, "--enclave", "prov", "--mode", "solo"
+  ], cleanEnv, wsDir);
+  assert.equal(initRes.status, 0, initRes.stderr);
+
+  // 2. CLI spawned from Claude Code stamps claude provenance (never gemini)
+  const claudeTelem = runCli([
+    "telemetry", "log", "--enclave", "prov", "--repo", "prov",
+    "--files", "src/auth.mjs", "--summary", "Claude initiated fix", "--json"
+  ], { ...cleanEnv, CLAUDECODE: "1" }, wsDir);
+  assert.equal(claudeTelem.status, 0, claudeTelem.stderr);
+  const claudeTelemOut = JSON.parse(claudeTelem.stdout);
+  assert.equal(claudeTelemOut.event.harness, "claude");
+  assert.equal(claudeTelemOut.event.initiated_by, "claude");
+  assert.equal(claudeTelemOut.session.harness, "claude");
+  assert.equal(claudeTelemOut.session.initiated_by, "claude");
+
+  const claudeTicketRes = runCli([
+    "ticket", "create", "Verify Claude provenance ticket", "--enclave", "prov", "--json"
+  ], { ...cleanEnv, CLAUDECODE: "1" }, wsDir);
+  assert.equal(claudeTicketRes.status, 0, claudeTicketRes.stderr);
+  const claudeTicket = JSON.parse(claudeTicketRes.stdout);
+  assert.equal(claudeTicket.harness, "claude");
+  assert.equal(claudeTicket.initiated_by, "claude");
+
+  // 3. CLI spawned from Antigravity stamps antigravity provenance (never gemini)
+  const agyTelem = runCli([
+    "telemetry", "log", "--enclave", "prov", "--repo", "prov",
+    "--files", "src/ui.mjs", "--summary", "Antigravity initiated polish", "--json"
+  ], { ...cleanEnv, ANTIGRAVITY_SESSION_ID: "agy-99" }, wsDir);
+  assert.equal(agyTelem.status, 0, agyTelem.stderr);
+  const agyTelemOut = JSON.parse(agyTelem.stdout);
+  assert.equal(agyTelemOut.event.harness, "antigravity");
+  assert.equal(agyTelemOut.event.initiated_by, "antigravity");
+
+  // 4. Control Plane API + Probe + Session Promotion preserve exact provenance
+  process.env.HOME = fakeHome;
+  const srv = createControlPlaneServer({ defaultCwd: wsDir });
+  await new Promise(resolve => srv.listen(0, "127.0.0.1", resolve));
+  const baseUrl = `http://127.0.0.1:${srv.address().port}`;
+  try {
+    const uiTkRes = await fetch(`${baseUrl}/api/tickets`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ enclave: "prov", title: "UI initiated backlog item" })
+    });
+    assert.equal(uiTkRes.status, 201);
+    const uiTk = (await uiTkRes.json()).ticket;
+    assert.equal(uiTk.initiated_by, "ui");
+    assert.equal(uiTk.harness, "");
+
+    const uiIntakeRes = await fetch(`${baseUrl}/api/intake`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ enclave: "prov", text: "Add dark mode contrast check" })
+    });
+    assert.equal(uiIntakeRes.status, 201);
+    const uiIntake = await uiIntakeRes.json();
+    assert.equal(uiIntake.ticket.initiated_by, "ui");
+    assert.equal(uiIntake.routing.initiated_by, "ui");
+
+    const promRes = await fetch(`${baseUrl}/api/sessions/${encodeURIComponent(claudeTelemOut.session.id)}/promote`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{}"
+    });
+    assert.equal(promRes.status, 201);
+    const promTk = (await promRes.json()).ticket;
+    assert.equal(promTk.harness, "claude");
+    assert.equal(promTk.initiated_by, "claude");
+
+    const probeClaude = probeEnvironment({ HOME: fakeHome, CLAUDECODE: "1" }, []);
+    assert.equal(probeClaude.initiating_harness, "claude");
+    assert.equal(probeClaude.runtimes.find(r => r.id === "claude")?.primary, true);
+    assert.equal(probeClaude.runtimes.find(r => r.id === "gemini")?.primary, false);
+
+    const probeCodex = probeEnvironment({ HOME: fakeHome, CODEX_THREAD_ID: "t-1" }, []);
+    assert.equal(probeCodex.initiating_harness, "codex");
+    assert.equal(probeCodex.runtimes.find(r => r.id === "codex")?.primary, true);
   } finally {
     srv.close();
     process.env.HOME = prevHome;

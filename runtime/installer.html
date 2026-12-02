@@ -225,17 +225,20 @@ async function loadProbe() {
     const p = await api('/api/probe');
     const renderRows = items => items.map(it => `
       <div class="probe-row">
-        <span>${escapeHtml(it.name || it.id)}</span>
+        <span style="display:inline-flex;align-items:center;gap:6px">${escapeHtml(it.name || it.id)}${it.primary ? '<span class="pill accent">Primary Host</span>' : ''}</span>
         <span class="pill ${it.ok ? 'ok' : ''}">${it.ok ? escapeHtml(it.version || 'Ready') : 'Missing'}</span>
       </div>
     `).join('');
+    const hostBadge = p.initiating_harness && p.initiating_harness !== 'unknown'
+      ? ` · Host: ${escapeHtml(p.initiating_harness_label || p.initiating_harness)}`
+      : '';
     box.innerHTML = `
       <div class="probe-card">
         <div class="tid">SYSTEM RUNTIMES</div>
         ${renderRows(p.system || [])}
       </div>
       <div class="probe-card">
-        <div class="tid">AI HARNESSES</div>
+        <div class="tid">AI HARNESSES${hostBadge}</div>
         ${renderRows(p.runtimes || [])}
       </div>
       <div class="probe-card">
