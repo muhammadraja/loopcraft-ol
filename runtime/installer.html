@@ -178,7 +178,7 @@
     <!-- Screen 6: Live Installation & Compilation -->
     <section id="inst-step-6" class="paper-sheet" style="display:none;gap:10px">
       <div class="tid" style="color:#3F6212">STEP 06 · LIVE COMPILATION &amp; AUDIT</div>
-      <h2 id="inst-run-title" style="margin:0;font-family:var(--font-display)">Installing LoopCraft Orchestration Layer v6.0.0…</h2>
+      <h2 id="inst-run-title" style="margin:0;font-family:var(--font-display)">Installing LoopCraft Orchestration Layer v6.1.0…</h2>
       <p class="muted" style="margin:0">Scaffolding isolated user state, auditing skills, and compiling 6 cross-runtime subagents.</p>
       <div id="inst-stage-pills" style="display:flex;flex-wrap:wrap;gap:6px"></div>
       <pre id="inst-log" class="install-log">Preparing installation plan…</pre>
@@ -455,7 +455,7 @@ async function runLiveInstall() {
   retryBtn.style.display = 'none';
   backBtn.disabled = true;
   pillsEl.innerHTML = '<span class="pill secondary"><span class="spinner"></span> Running installer…</span>';
-  logEl.textContent = 'Starting LoopCraft OL v6.0.0 installation…\n';
+  logEl.textContent = 'Starting LoopCraft OL v6.1.0 installation…\n';
 
   const selectedSkills = [...document.querySelectorAll('#inst-skills-grid input[type="checkbox"]:checked')]
     .map(cb => cb.getAttribute('data-skill-id'))

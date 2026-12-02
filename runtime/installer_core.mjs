@@ -1,5 +1,5 @@
 /**
- * LoopCraft Orchestration Layer (LoopCraft OL) v6.0.0 — Shared Runtime Refresh & Subagent Compiler
+ * LoopCraft Orchestration Layer (LoopCraft OL) v6.1.0 — Shared Runtime Refresh & Subagent Compiler
  * Used identically by both CLI (`loopcraft init`) and Browser Installer (`POST /api/install/run`).
  */
 
@@ -41,7 +41,7 @@ export function getAgentTargetDirs() {
 const SHIM_START = "<!-- LOOPCRAFT-OS:START -->";
 const SHIM_END = "<!-- LOOPCRAFT-OS:END -->";
 const DORMANT_SHIM = `${SHIM_START}
-## LoopCraft Orchestration Layer (LoopCraft OL) v6.0.0 (Dormant Until Invoked)
+## LoopCraft Orchestration Layer (LoopCraft OL) v6.1.0 (Dormant Until Invoked)
 Stay dormant during plain chats. Wake ONLY on \`/loopcraft\` or \`boot LoopCraft OL\`.
 On wake-up, read \`~/.loopcraft/skills/loopcraft/SKILL.md\` and run \`loopcraft context\` (do NOT read raw config JSON files into context).
 On \`/loopcraft off\`, stand down cleanly to plain chat.
@@ -187,7 +187,7 @@ export function registerClaudeCommand() {
   ensureDir(path.dirname(cmdFile));
   fs.writeFileSync(
     cmdFile,
-    "---\ndescription: Boot LoopCraft Orchestration Layer (LoopCraft OL) v6.0.0 (optional arg: <ticket-id|goal> | observer | governed | patrol | autonomous | bare | resume | handoff | retro | off)\n---\nRead `~/.loopcraft/skills/loopcraft/SKILL.md`, run `loopcraft context`, and boot LoopCraft OL v6.0.0 with argument: $ARGUMENTS\n",
+    "---\ndescription: Boot LoopCraft Orchestration Layer (LoopCraft OL) v6.1.0 (optional arg: <ticket-id|goal> | observer | governed | patrol | autonomous | bare | resume | handoff | retro | off)\n---\nRead `~/.loopcraft/skills/loopcraft/SKILL.md`, run `loopcraft context`, and boot LoopCraft OL v6.1.0 with argument: $ARGUMENTS\n",
     "utf8"
   );
 }

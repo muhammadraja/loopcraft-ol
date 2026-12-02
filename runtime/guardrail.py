@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""LoopCraft OL v6.0.0 — Dual-runtime defensive guardrail (Truly Dormant outside active LoopCraft sessions)."""
+"""LoopCraft OL v6.1.0 — Dual-runtime defensive guardrail (Truly Dormant outside active LoopCraft sessions)."""
 
 import argparse
 import datetime

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * LoopCraft OL v6.0.0 — End-to-End Headless Browser QA Suite (Playwright)
+ * LoopCraft OL v6.1.0 — End-to-End Headless Browser QA Suite (Playwright)
  * Runs strictly against an isolated temporary HOME directory & dedicated port (default 4399)
  * so ~/.loopcraft/user/ and any running Control Plane on 4318 remain completely untouched.
  */

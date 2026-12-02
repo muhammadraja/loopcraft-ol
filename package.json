@@ -1,8 +1,8 @@
 {
   "name": "loopcraft-ol",
-  "version": "6.0.0",
+  "version": "6.1.0",
   "license": "MIT",
-  "description": "LoopCraft Orchestration Layer (LoopCraft OL) v6.0.0 — Local-first orchestration and governance layer for AI coding workflows across Claude Code, Antigravity, Gemini CLI, and Codex CLI: <3.1 KB micro-kernel, compiled subagents, isolated git worktrees, 4/4 OSS security scanners, local Kanban control plane (127.0.0.1:4318) with SSE sync, and offline HTML Proof Bundles.",
+  "description": "LoopCraft Orchestration Layer (LoopCraft OL) v6.1.0 — Local-first orchestration and governance layer for AI coding workflows across Claude Code, Antigravity, Gemini CLI, and Codex CLI: <3.1 KB micro-kernel, compiled subagents, isolated git worktrees, 4/4 OSS security scanners, local Kanban control plane (127.0.0.1:4318) with SSE sync, and offline HTML Proof Bundles.",
   "repository": {
     "type": "git",
     "url": "https://github.com/muhammadraja/loopcraft-ol.git"
