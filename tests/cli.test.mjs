@@ -93,10 +93,11 @@ test("LoopCraft OL v6.0.0 end-to-end: persona onboarding, worktree topology, Jir
     assert.match(htmlText, /data-theme-btn="system"/);
     assert.match(htmlText, /Browse Folder…/);
     assert.match(htmlText, /overflow-wrap:\s*anywhere/);
-    assert.match(htmlText, /id="sidebar"/);
-    assert.match(htmlText, /id="sidebar-toggle"/);
+    assert.match(htmlText, /class="monolith"/);
+    assert.match(htmlText, /class="folder-top"/);
+    assert.match(htmlText, /class="brand-tab"/);
+    assert.match(htmlText, /class="folder-nav"/);
     assert.match(htmlText, /src="\/logo\.svg"/);
-    assert.match(htmlText, /loopcraft-sidebar/);
     assert.match(htmlText, /modal-close/);
     assert.match(htmlText, /THEME_ICONS/);
     assert.match(htmlText, /backdrop-filter:\s*blur\(28px\)\s*saturate\(185%\)/);
@@ -291,7 +292,7 @@ test("6-screen installer templates, SSE install/events, zero-arg routing, upgrad
   try {
     assert.match(firstRun.url, /\?mode=installer$/);
     const instHtml = await (await fetch(firstRun.url)).text();
-    assert.doesNotMatch(instHtml, /id="sidebar"/);
+    assert.doesNotMatch(instHtml, /class="folder-nav"/);
     assert.match(instHtml, /id="inst-step-1"/);
     assert.match(instHtml, /id="inst-step-6"/);
     assert.match(instHtml, /https:\/\/github\.com\/muhammadraja/);
@@ -307,9 +308,9 @@ test("6-screen installer templates, SSE install/events, zero-arg routing, upgrad
   try {
     // Uninstalled -> GET / renders installer
     const rUninst = await (await fetch(`${baseUrl}/`)).text();
-    assert.doesNotMatch(rUninst, /id="sidebar"/);
+    assert.doesNotMatch(rUninst, /class="folder-nav"/);
     const rAppForce = await (await fetch(`${baseUrl}/?mode=app`)).text();
-    assert.match(rAppForce, /id="sidebar"/);
+    assert.match(rAppForce, /class="folder-nav"/);
 
     const probe = await (await fetch(`${baseUrl}/api/probe`)).json();
     assert.ok(Array.isArray(probe.system) && probe.system.some(x => x.id === "node"));
@@ -343,7 +344,7 @@ test("6-screen installer templates, SSE install/events, zero-arg routing, upgrad
 
     // Installed -> GET / renders Control Plane
     const rInstalled = await (await fetch(`${baseUrl}/`)).text();
-    assert.match(rInstalled, /id="sidebar"/);
+    assert.match(rInstalled, /class="folder-nav"/);
 
     // SSE /api/events receives state-changed upon ticket creation
     const evRes = await fetch(`${baseUrl}/api/events`);
