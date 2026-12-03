@@ -33,7 +33,7 @@ export function getAgentTargetDirs() {
   const h = getHome();
   return {
     claude: path.join(h, ".claude", "agents"),
-    gemini: path.join(h, ".gemini", "agents"),
+    gemini: path.join(h, ".gemini", "config", "agents"),
     antigravity: path.join(h, ".agents", "agents"),
     codex: path.join(h, ".codex", "agents")
   };
@@ -306,6 +306,16 @@ export function refreshOsRuntime({ forceDefaults = false, withHooks = false, upg
   }
 
   const compiled = compileAllAgents("all");
+  const legacyGeminiAgents = path.join(getHome(), ".gemini", "agents");
+  if (fs.existsSync(legacyGeminiAgents)) {
+    try {
+      for (const entry of fs.readdirSync(legacyGeminiAgents, { withFileTypes: true })) {
+        if (entry.isFile() && /^loopcraft-.*\.md$/i.test(entry.name)) {
+          fs.unlinkSync(path.join(legacyGeminiAgents, entry.name));
+        }
+      }
+    } catch {}
+  }
   for (const shim of getShimFiles()) upsertShim(shim);
   registerClaudeCommand();
   if (withHooks) registerHooksSafely();

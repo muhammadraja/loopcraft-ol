@@ -53,7 +53,7 @@ Most AI coding setups either trap you inside a single vendor's desktop app or bu
 | **Turn-0 Context Footprint** | 15k–45k tokens of overlapping rules &amp; agents | Single-vendor session state | **`<3.1 KB` micro-kernel** + `<350`-token `loopcraft context` + `omitClaudeMd` subagents |
 | **Multi-Harness Orchestration** | Manual markdown copy-paste | Locked to one model family | **Compiles 6 native subagents** across Claude Code, Antigravity, Gemini CLI &amp; Codex CLI |
 | **Visual Control Plane &amp; Tickets** | CLI / repo `.planning/` text files | Single-repo worktree panes | **Jira-familiar + customizable Liquid Glass Kanban** (`127.0.0.1:4318`) with live SSE sync |
-| **Enterprise &amp; Brownfield Safety** | Generic TDD / review prompts | Basic git diff view | **Brownfield `4/4` OSS security ratcheting**, corporate VPN freeze (`exit 3`), `ai_coauthor: omit` |
+| **Enterprise &amp; Brownfield Safety** | Generic TDD / review prompts | Basic git diff view | **Brownfield `4/4` OSS security ratcheting**, localhost token auth + CSRF/path guards, `ai_coauthor: omit` |
 | **Reviewer Deliverable** | Raw multi-file git diff | Inline diff viewer | **Auto-linked offline HTML Proof Bundle** (Playwright screenshots, diagrams, task ledger, security diff) |
 | **Repo Hygiene** | Commits framework folders into repo | App-managed state | **Zero files committed to work repos** — all user state isolated in `~/.loopcraft/user/` |
 
@@ -124,6 +124,8 @@ The Control Plane (`http://127.0.0.1:4318`) ships Jira's 5 familiar stages out o
 | `loopcraft update [--check]` | Self-updater supporting both `npm` installs and clean `git-clone` forks |
 | `loopcraft doctor` | Audit runtimes, `4/4` OSS security scanners, token tools, and subagent wiring |
 | `loopcraft uninstall [--purge]` | Cleanly remove runtime shims &amp; hooks (preserves `~/.loopcraft/user/` unless `--purge`) |
+
+* **Local Security &amp; Agent Hygiene:** The `127.0.0.1:4318` Control Plane enforces per-session `X-LoopCraft-Token` auth, strict loopback `Host`/`Origin`/`Sec-Fetch-Site` CSRF defense, canonical/symlink containment on `/proof/*` and enclave routes, and compiles Gemini CLI subagents cleanly into `~/.gemini/config/agents/`.
 
 ---
 

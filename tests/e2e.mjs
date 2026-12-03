@@ -221,7 +221,7 @@ async function main() {
     await page.locator("#inst-launch-btn").click();
     await page.locator("#view-dashboard.view.active").waitFor({ state: "visible" });
 
-    const stateAfterInstall = await page.evaluate(async () => (await fetch("/api/state")).json());
+    const stateAfterInstall = await page.evaluate(async () => api("/api/state"));
     assert.equal(stateAfterInstall.persona.active.title, "CEO");
     assert.notEqual(stateAfterInstall.persona.active_role_id, "default-fullstack");
     assertZeroErrors("Journey 1 (Onboarding)");

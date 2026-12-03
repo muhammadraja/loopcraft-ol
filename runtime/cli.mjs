@@ -1150,7 +1150,7 @@ function cmdDoctor() {
     path.join(LC_HOME, "agents.json"),
     path.join(USER_HOME, "persona.json"),
     path.join(HOME, ".claude", "agents", "loopcraft-reviewer.md"),
-    path.join(HOME, ".gemini", "agents", "loopcraft-reviewer.md"),
+    path.join(HOME, ".gemini", "config", "agents", "loopcraft-reviewer.md"),
     path.join(HOME, ".agents", "agents", "loopcraft-reviewer.md"),
     path.join(HOME, ".codex", "agents", "loopcraft-reviewer.toml")
   ]) {

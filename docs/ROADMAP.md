@@ -27,6 +27,7 @@ Every non-trivial unit of work flows through three disciplined stages:
 - **Mission Control Overview:** Smart Intake natural-language routing (`POST /api/intake`), AI Fleet Velocity & Spend chart, Delivery Pipeline + clickable cross-harness filter tiles, live Session CV feed (`Promote to Ticket`), Momentum Check nudges, and Adaptive Governance slot (`Active Gate` ↔ `Suggested Next Action`).
 - **Role Architecture & AI Role Builder:** Built-in `CEO / Executive Operator` role alongside natural-language role synthesis (`POST /api/roles/generate`).
 - **Automated Verification:** Full 5-journey Playwright headless browser E2E suite (`npm run test:e2e`) running against isolated temporary `HOME` sandboxes.
+- **Local Control Plane Security &amp; Hygiene:** Per-session `X-LoopCraft-Token` auth, loopback `Host`/`Origin`/`Sec-Fetch-Site` CSRF rejection, canonical/symlink traversal containment on `/proof/*` and enclaves (`tests/security.test.mjs`), and `~/.gemini/config/agents` target alignment.
 
 ### `v6.2.0` — Post-Dogfooding Brain Hardening
 - **Lightweight Intent & Risk Router:** Fast classification and governance-profile matching from plain-English requests and touched-file risk before execution begins.
