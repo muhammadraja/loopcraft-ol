@@ -80,6 +80,7 @@ import {
   listSessions,
   promoteSessionToTicket,
   recordTelemetryEvent,
+  stopActiveSessions,
   computeDashboardMetrics,
   detectInitiatingHarness,
   HARNESS_META
@@ -189,6 +190,29 @@ async function selectMultiCheckboxes(rl, items) {
 
 async function cmdInit(args) {
   const { flags } = parseFlags(args);
+  if (args.includes("--help") || args.includes("-h") || Boolean(flags.help)) {
+    console.log(`LoopCraft OL v${getOsVersion()} — Installer & Onboarding (loopcraft init)
+Usage:
+  loopcraft init [options]
+
+Options:
+  --yes               Non-interactive setup using detected defaults
+  --cli               Run interactive 6-step terminal onboarding wizard
+  --upgrade           Non-destructive OS runtime upgrade (preserves ~/.loopcraft/user/)
+  --path <dir>        Target project or multi-repo workspace directory
+  --enclave <name>    Enclave name for isolated memory & tickets
+  --role <archetype>  Persona archetype (fullstack|backend|frontend|architect|ceo|founder)
+  --mode <mode>       Work mode: dayjob (L1 governed) or solo (L3 autonomous)
+  --profile <name>    Governance profile: observer|governed|patrol|autonomous
+  --note "<text>"     1-line working style note
+  --with-hooks        Register guardrail hooks cleanly for active harnesses
+  --force-defaults    Overwrite OS default JSON templates during upgrade/init
+  --no-ui             Do not start the browser Control Plane after setup
+  --no-open           Start UI without auto-opening a browser window
+  --port <num>        Control Plane port (default: 4318)
+  -h, --help          Show this help message and exit`);
+    return;
+  }
   const forceDefaults = Boolean(flags["force-defaults"]);
   const withHooks = Boolean(flags["with-hooks"]);
   const upgrade = Boolean(flags.upgrade);
@@ -903,11 +927,17 @@ function cmdEnclave(args) {
 }
 
 function cmdSession(args) {
-  const action = args[0];
+  const { flags, positional } = parseFlags(args);
+  const action = positional[0];
+  if (!action || args.includes("--help") || args.includes("-h") || Boolean(flags.help)) {
+    console.log("Usage: loopcraft session <start|stop> [--enclave <name>] [--all]");
+    if (args.includes("--help") || args.includes("-h") || Boolean(flags.help)) return;
+    process.exit(1);
+  }
   const loopDir = path.join(process.cwd(), ".loop");
   const marker = path.join(loopDir, "session.active");
   const ws = resolveWorkspace(process.cwd());
-  const enc = ws.enclave !== "unbound" ? ws.enclave : "default";
+  const enc = flags.enclave || (ws.enclave !== "unbound" ? ws.enclave : "default");
   if (action === "start") {
     ensureDir(loopDir);
     fs.writeFileSync(marker, new Date().toISOString() + "\n", "utf8");
@@ -931,19 +961,28 @@ function cmdSession(args) {
     } catch {}
     console.log(`✅ LoopCraft session active (${marker})`);
   } else if (action === "stop") {
-    if (fs.existsSync(marker)) fs.unlinkSync(marker);
+    let curDir = canonicalPath(process.cwd());
+    while (curDir) {
+      const candMarker = path.join(curDir, ".loop", "session.active");
+      if (fs.existsSync(candMarker)) {
+        try { fs.unlinkSync(candMarker); } catch {}
+      }
+      if (fs.existsSync(path.join(curDir, ".git"))) break;
+      const parent = path.dirname(curDir);
+      if (parent === curDir) break;
+      curDir = parent;
+    }
     try {
       const harness = detectInitiatingHarness(process.env, process.argv, "cli");
-      recordTelemetryEvent({
-        kind: "session_stop",
+      const stopped = stopActiveSessions({
         enclave: enc,
         repo: path.basename(process.cwd()),
         cwd: process.cwd(),
         harness,
-        initiated_by: harness,
-        status: "completed",
-        summary: `Stopped LoopCraft session in ${path.basename(process.cwd())}`
+        all: Boolean(flags.all)
       });
+      console.log(`✅ LoopCraft session stopped (${stopped.closed_count} closed, ${stopped.remaining_active} active)`);
+      return;
     } catch {}
     console.log("✅ LoopCraft session stopped");
   } else {

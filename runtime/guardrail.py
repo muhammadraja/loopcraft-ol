@@ -311,10 +311,20 @@ def record_lightweight_telemetry(
         doc["events"].append(ev_obj)
 
         session = None
-        for s in reversed(doc["sessions"]):
-            if s.get("harness") == harness and s.get("enclave") == enclave and s.get("repo") == repo and s.get("status") != "completed":
-                session = s
-                break
+        if event == "stop":
+            cwd_str = str(cwd)
+            for s in doc["sessions"]:
+                if s.get("status") == "completed":
+                    continue
+                if s.get("enclave") == enclave or s.get("repo") == repo or s.get("cwd") == cwd_str:
+                    s["status"] = "completed"
+                    s["last_event_at"] = now_iso
+                    session = s
+        if session is None:
+            for s in reversed(doc["sessions"]):
+                if s.get("harness") == harness and s.get("enclave") == enclave and s.get("repo") == repo and s.get("status") != "completed":
+                    session = s
+                    break
 
         if session is None:
             session = {
@@ -340,7 +350,7 @@ def record_lightweight_telemetry(
                 "ticket_id": "",
             }
             doc["sessions"].append(session)
-        else:
+        elif event != "stop":
             session["last_event_at"] = now_iso
             if not session.get("initiated_by"):
                 session["initiated_by"] = harness
@@ -356,8 +366,6 @@ def record_lightweight_telemetry(
                 if f not in tf and len(tf) < 24:
                     tf.append(f)
             session["summary"] = summary
-            if event == "stop":
-                session["status"] = "completed"
 
         touched = session.get("touched_files", [])
         if touched and not session.get("ticket_id"):
