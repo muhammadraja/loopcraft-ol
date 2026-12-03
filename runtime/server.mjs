@@ -14,6 +14,7 @@ import http from "node:http";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import crypto from "node:crypto";
 import { spawnSync, execFile } from "node:child_process";
 import {
   getHome,
@@ -28,6 +29,7 @@ import {
   checkForUpdates,
   applyUpdate,
   canonicalPath,
+  assertSafePathSegment,
   hasBin,
   findInstalledSkillDirs,
   getCatalog,
@@ -226,20 +228,63 @@ async function defaultBrowseFolder() {
 
 const RUNTIME_DIR = path.dirname(new URL(import.meta.url).pathname);
 
-function renderPage(mode) {
+function isLocalHostHeader(hostHeader) {
+  const raw = String(hostHeader || "").trim();
+  return /^(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/i.test(raw);
+}
+
+function isAllowedOrigin(originHeader, hostHeader) {
+  if (!originHeader) return true;
+  if (String(originHeader).trim().toLowerCase() === "null") return false;
+  try {
+    const u = new URL(String(originHeader));
+    if (u.protocol !== "http:") return false;
+    const host = u.hostname.toLowerCase();
+    if (host !== "127.0.0.1" && host !== "localhost" && host !== "::1" && host !== "[::1]") return false;
+    const hostPortMatch = String(hostHeader || "").trim().match(/^(?:127\.0\.0\.1|localhost|\[::1\]):(\d+)$/i);
+    if (hostPortMatch) {
+      if (u.port !== hostPortMatch[1]) return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function timingSafeEqualStr(a, b) {
+  const bufA = Buffer.from(String(a || ""), "utf8");
+  const bufB = Buffer.from(String(b || ""), "utf8");
+  if (bufA.length === 0 || bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
+
+function verifyApiToken(req, url, expectedToken) {
+  const hdrToken = req.headers["x-loopcraft-token"];
+  if (typeof hdrToken === "string" && timingSafeEqualStr(hdrToken, expectedToken)) return true;
+  const auth = String(req.headers.authorization || "");
+  if (/^Bearer\s+/i.test(auth) && timingSafeEqualStr(auth.replace(/^Bearer\s+/i, "").trim(), expectedToken)) return true;
+  const qToken = url.searchParams.get("token");
+  if (qToken && timingSafeEqualStr(qToken, expectedToken)) return true;
+  return false;
+}
+
+function renderPage(mode, apiToken = "") {
   const baseHtml = fs.readFileSync(path.join(RUNTIME_DIR, "base.html"), "utf8");
   const fragName = mode === "installer" ? "installer.html" : "app.html";
   const fragRaw = fs.readFileSync(path.join(RUNTIME_DIR, fragName), "utf8");
   const [contentRaw, scriptRaw = ""] = fragRaw.split("<!-- SCRIPT -->");
   const cleanContent = contentRaw.replace("<!-- CONTENT -->", "").trim();
+  const safeToken = String(apiToken || "").replace(/[^a-zA-Z0-9._-]/g, "");
   return baseHtml
+    .replace("{{API_TOKEN}}", () => safeToken)
     .replace("{{BODY_CLASS}}", () => (mode === "installer" ? "mode-installer" : "mode-app"))
     .replace("{{TOP_CONTROLS}}", () => "")
     .replace("{{CONTENT}}", () => cleanContent)
     .replace("{{PAGE_SCRIPT}}", () => scriptRaw.trim());
 }
 
-export function createControlPlaneServer({ defaultCwd = process.cwd(), browseFolder = defaultBrowseFolder } = {}) {
+export function createControlPlaneServer({ defaultCwd = process.cwd(), browseFolder = defaultBrowseFolder, apiToken = "" } = {}) {
+  const serverToken = String(apiToken || process.env.LOOPCRAFT_API_TOKEN || crypto.randomBytes(32).toString("hex"));
   const sseClients = new Set();
   let watcher = null;
   let watchDebounce = null;
@@ -289,15 +334,35 @@ export function createControlPlaneServer({ defaultCwd = process.cwd(), browseFol
   if (keepalive.unref) keepalive.unref();
 
   const server = http.createServer(async (req, res) => {
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("X-Frame-Options", "SAMEORIGIN");
+    res.setHeader("Referrer-Policy", "no-referrer");
     try {
+      if (!isLocalHostHeader(req.headers.host)) {
+        return sendJson(res, 403, { error: "Forbidden: invalid Host header" });
+      }
+      if (!isAllowedOrigin(req.headers.origin, req.headers.host)) {
+        return sendJson(res, 403, { error: "Forbidden: cross-origin request rejected" });
+      }
+
       const url = new URL(req.url || "/", "http://127.0.0.1");
       const pathname = url.pathname;
+      const fetchSite = String(req.headers["sec-fetch-site"] || "").trim().toLowerCase();
+      const isProtectedPath = pathname.startsWith("/api/") || pathname.startsWith("/proof/");
+      const isMutating = !["GET", "HEAD"].includes(req.method || "GET");
+      if (fetchSite && (isProtectedPath || isMutating) && fetchSite !== "same-origin" && fetchSite !== "none") {
+        return sendJson(res, 403, { error: "Forbidden: cross-site request rejected" });
+      }
+
+      if (req.method === "GET" && pathname === "/health") {
+        return sendJson(res, 200, { ok: true, version: getOsVersion() });
+      }
 
       if (req.method === "GET" && pathname === "/") {
         const modeParam = url.searchParams.get("mode");
         const pageMode = (modeParam === "installer" || (!isInstalled() && modeParam !== "app")) ? "installer" : "app";
         res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
-        res.end(renderPage(pageMode));
+        res.end(renderPage(pageMode, serverToken));
         return;
       }
 
@@ -311,6 +376,10 @@ export function createControlPlaneServer({ defaultCwd = process.cwd(), browseFol
         res.writeHead(200, { "Content-Type": "image/svg+xml; charset=utf-8", "Cache-Control": "public, max-age=3600" });
         res.end(LOOPCRAFT_WORDMARK_SVG);
         return;
+      }
+
+      if (isProtectedPath && !verifyApiToken(req, url, serverToken)) {
+        return sendJson(res, 401, { error: "Unauthorized: missing or invalid LoopCraft API token" });
       }
 
       if (req.method === "GET" && pathname === "/api/events") {
@@ -466,6 +535,7 @@ export function createControlPlaneServer({ defaultCwd = process.cwd(), browseFol
         const cwdWs = resolveWorkspace(defaultCwd);
         const wsAll = loadWorkspaces().workspaces || [];
         const requestedEnc = url.searchParams.get("enclave");
+        if (requestedEnc) assertSafePathSegment(requestedEnc, "enclave name");
         const activeEnclave = requestedEnc || (cwdWs.enclave !== "unbound" ? cwdWs.enclave : (wsAll[0]?.enclave || "default"));
         const ws = resolveEnclaveWorkspace(activeEnclave, defaultCwd);
         const matchedWs = wsAll.find(w => w.enclave === activeEnclave);
@@ -509,6 +579,8 @@ export function createControlPlaneServer({ defaultCwd = process.cwd(), browseFol
         const cwdWs = resolveWorkspace(defaultCwd);
         const wsAll = loadWorkspaces().workspaces || [];
         const requestedEnc = url.searchParams.get("enclave");
+        if (requestedEnc) assertSafePathSegment(requestedEnc, "enclave name");
+        if (requestedEnc) assertSafePathSegment(requestedEnc, "enclave name");
         const activeEnclave = requestedEnc || (cwdWs.enclave !== "unbound" ? cwdWs.enclave : (wsAll[0]?.enclave || "default"));
         const minAge = url.searchParams.get("minAgeDays");
         const staleDays = url.searchParams.get("staleDays");
@@ -710,26 +782,51 @@ export function createControlPlaneServer({ defaultCwd = process.cwd(), browseFol
 
       if (req.method === "GET" && pathname.startsWith("/proof/")) {
         const parts = pathname.slice("/proof/".length).split("/");
-        const enc = decodeURIComponent(parts[0] || "");
-        const slug = decodeURIComponent(parts[1] || "");
-        const fileRel = parts.slice(2).join("/") || "index.html";
+        let encRaw = "";
+        let slugRaw = "";
+        let decodedRelParts = [];
+        try {
+          encRaw = decodeURIComponent(parts[0] || "");
+          slugRaw = decodeURIComponent(parts[1] || "");
+          decodedRelParts = parts.slice(2).map(p => decodeURIComponent(p));
+        } catch {
+          return sendJson(res, 400, { error: "Malformed proof URL encoding." });
+        }
+        const enc = assertSafePathSegment(encRaw, "enclave name");
+        const slug = assertSafePathSegment(slugRaw, "proof slug");
+        const cleanParts = decodedRelParts.filter(Boolean);
+        if (cleanParts.some(p => p === "." || p === ".." || p.includes("/") || p.includes("\\") || p.includes("\0"))) {
+          return sendJson(res, 400, { error: "Invalid proof artifact path." });
+        }
+        const fileRel = cleanParts.join(path.sep) || "index.html";
         const ws = (loadWorkspaces().workspaces || []).find(w => w.enclave === enc);
         const baseRepo = ws?.path || defaultCwd;
-        const proofBase = canonicalPath(path.join(baseRepo, ".loop", "artifacts", `proof-${slug}`));
+        const artifactsRoot = canonicalPath(path.join(baseRepo, ".loop", "artifacts"));
+        const proofBase = canonicalPath(path.join(artifactsRoot, `proof-${slug}`));
+        if (!proofBase.startsWith(artifactsRoot + path.sep)) {
+          return sendJson(res, 403, { error: "Forbidden proof root." });
+        }
         const targetFile = canonicalPath(path.join(proofBase, fileRel));
-        if (!targetFile.startsWith(proofBase) || !fs.existsSync(targetFile)) {
+        if (!targetFile.startsWith(proofBase + path.sep) || !fs.existsSync(targetFile) || !fs.statSync(targetFile).isFile()) {
           res.writeHead(404, { "Content-Type": "text/plain" });
           res.end("Proof artifact not found.");
           return;
         }
-        const ext = path.extname(targetFile).toLowerCase();
+        const realBase = fs.realpathSync(proofBase);
+        const realTarget = fs.realpathSync(targetFile);
+        if (!realTarget.startsWith(realBase + path.sep)) {
+          res.writeHead(403, { "Content-Type": "text/plain" });
+          res.end("Forbidden: symlink escape rejected.");
+          return;
+        }
+        const ext = path.extname(realTarget).toLowerCase();
         const mime = ext === ".html" ? "text/html; charset=utf-8"
           : ext === ".png" ? "image/png"
           : ext === ".jpg" || ext === ".jpeg" ? "image/jpeg"
           : ext === ".json" ? "application/json"
           : "application/octet-stream";
         res.writeHead(200, { "Content-Type": mime });
-        fs.createReadStream(targetFile).pipe(res);
+        fs.createReadStream(realTarget).pipe(res);
         return;
       }
 
@@ -738,6 +835,8 @@ export function createControlPlaneServer({ defaultCwd = process.cwd(), browseFol
       sendJson(res, err.statusCode || 400, { error: err.message || String(err) });
     }
   });
+
+  server.apiToken = serverToken;
 
   server.on("close", () => {
     clearTimeout(watchDebounce);

@@ -25,5 +25,5 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Run Node and Python test suite
+      - name: Run Node, security, and Python test suite
         run: npm test

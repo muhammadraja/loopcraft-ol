@@ -1615,7 +1615,7 @@ async function distillBrain() {
 
 function openProof(slug) {
   document.getElementById('proof-title').textContent = `Proof Bundle — ${slug}`;
-  document.getElementById('proof-frame').src = `/proof/${encodeURIComponent(CURRENT_ENCLAVE)}/${encodeURIComponent(slug)}/index.html`;
+  document.getElementById('proof-frame').src = authUrl(`/proof/${encodeURIComponent(CURRENT_ENCLAVE)}/${encodeURIComponent(slug)}/index.html`);
   openModal('proof-modal');
 }
 
@@ -1649,7 +1649,7 @@ async function applyAppUpdate() {
 function connectEventStream() {
   if (typeof EventSource === 'undefined') return;
   try {
-    const es = new EventSource('/api/events');
+    const es = new EventSource(authUrl('/api/events'));
     es.addEventListener('state-changed', () => {
       clearTimeout(SSE_REFRESH_TIMER);
       SSE_REFRESH_TIMER = setTimeout(() => { refreshState().catch(() => {}); }, 120);

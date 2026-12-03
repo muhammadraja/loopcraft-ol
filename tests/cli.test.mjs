@@ -15,6 +15,13 @@ function runCli(args, env, cwd) {
   return spawnSync(process.execPath, [CLI, ...args], { env, cwd, encoding: "utf8" });
 }
 
+function makeAuthedFetch(srv) {
+  return (url, opts = {}) => fetch(url, {
+    ...opts,
+    headers: { "X-LoopCraft-Token": srv.apiToken, ...(opts.headers || {}) }
+  });
+}
+
 test("LoopCraft OL v6.1.0 end-to-end: persona onboarding, worktree topology, Jira Kanban + custom columns, Web UI API, subagents & uninstall", async () => {
   const fakeHome = fs.mkdtempSync(path.join(os.tmpdir(), "lc-v6-home-"));
   const workspaceDir = fs.mkdtempSync(path.join(os.tmpdir(), "lc-v6-ws-"));
@@ -84,6 +91,7 @@ test("LoopCraft OL v6.1.0 end-to-end: persona onboarding, worktree topology, Jir
   await new Promise(resolve => srv.listen(0, "127.0.0.1", resolve));
   const port = srv.address().port;
   const baseUrl = `http://127.0.0.1:${port}`;
+  const apiFetch = makeAuthedFetch(srv);
 
   try {
     const htmlRes = await fetch(`${baseUrl}/`);
@@ -137,16 +145,16 @@ test("LoopCraft OL v6.1.0 end-to-end: persona onboarding, worktree topology, Jir
     assert.match(wmSvg, /#38BDF8/i);
 
     // Bug #3: Verify POST /api/browse-folder (success & cancel)
-    const browseOk = await fetch(`${baseUrl}/api/browse-folder`, { method: "POST", body: "{}" });
+    const browseOk = await apiFetch(`${baseUrl}/api/browse-folder`, { method: "POST", body: "{}" });
     assert.equal(browseOk.status, 200);
     assert.deepEqual(await browseOk.json(), { ok: true, path: workspaceDir });
 
     browseResult = { ok: false, canceled: true, path: "" };
-    const browseCancel = await fetch(`${baseUrl}/api/browse-folder`, { method: "POST", body: "{}" });
+    const browseCancel = await apiFetch(`${baseUrl}/api/browse-folder`, { method: "POST", body: "{}" });
     assert.equal(browseCancel.status, 200);
     assert.equal((await browseCancel.json()).canceled, true);
 
-    const scanRes = await fetch(`${baseUrl}/api/scan`, {
+    const scanRes = await apiFetch(`${baseUrl}/api/scan`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ targetPath: workspaceDir })
@@ -155,7 +163,7 @@ test("LoopCraft OL v6.1.0 end-to-end: persona onboarding, worktree topology, Jir
     const scanJson = await scanRes.json();
     assert.ok(scanJson.signals.includes("django"));
 
-    const stateRes = await fetch(`${baseUrl}/api/state?enclave=acme-app`);
+    const stateRes = await apiFetch(`${baseUrl}/api/state?enclave=acme-app`);
     assert.equal(stateRes.status, 200);
     const stateJson = await stateRes.json();
     assert.equal(stateJson.tickets.length, 1);
@@ -165,18 +173,18 @@ test("LoopCraft OL v6.1.0 end-to-end: persona onboarding, worktree topology, Jir
     assert.equal(stateJson.workspace.level, "L1");
 
     // Bug #1: Saving L3 on enclave updates GET /api/state workspace even when defaultCwd differs
-    const encUpdateRes = await fetch(`${baseUrl}/api/enclaves`, {
+    const encUpdateRes = await apiFetch(`${baseUrl}/api/enclaves`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ name: "acme-app", targetPath: workspaceDir, profile: "autonomous", scopes: ["fin-ops"] })
     });
     assert.equal(encUpdateRes.status, 200);
-    const stateAfterL3 = await (await fetch(`${baseUrl}/api/state?enclave=acme-app`)).json();
+    const stateAfterL3 = await (await apiFetch(`${baseUrl}/api/state?enclave=acme-app`)).json();
     assert.equal(stateAfterL3.workspace.profile, "autonomous");
     assert.equal(stateAfterL3.workspace.level, "L3");
 
     // Bug #4: Persona create, edit in-place, duplicate prevention, switch & delete
-    const pCreate = await (await fetch(`${baseUrl}/api/persona`, {
+    const pCreate = await (await apiFetch(`${baseUrl}/api/persona`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ title: "QA Systems Lead", archetype: "lead", work_mode: "dayjob", default_profile: "governed", note: "Strict review" })
@@ -184,7 +192,7 @@ test("LoopCraft OL v6.1.0 end-to-end: persona onboarding, worktree topology, Jir
     assert.equal(pCreate.ok, true);
     const roleCountAfterCreate = pCreate.persona.roles.length;
 
-    const pEdit = await (await fetch(`${baseUrl}/api/persona`, {
+    const pEdit = await (await apiFetch(`${baseUrl}/api/persona`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ id: pCreate.role.id, title: "QA Principal Lead", archetype: "lead", work_mode: "dayjob", default_profile: "patrol", note: "Updated note" })
@@ -193,7 +201,7 @@ test("LoopCraft OL v6.1.0 end-to-end: persona onboarding, worktree topology, Jir
     assert.equal(pEdit.role.title, "QA Principal Lead");
 
     // Saving identical title/archetype/mode without id updates in place instead of duplicating
-    const pNoDup = await (await fetch(`${baseUrl}/api/persona`, {
+    const pNoDup = await (await apiFetch(`${baseUrl}/api/persona`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ title: "QA Principal Lead", archetype: "lead", work_mode: "dayjob", default_profile: "governed", note: "No dup" })
@@ -201,18 +209,18 @@ test("LoopCraft OL v6.1.0 end-to-end: persona onboarding, worktree topology, Jir
     assert.equal(pNoDup.persona.roles.length, roleCountAfterCreate);
 
     // Reject deleting active role
-    const delActiveRes = await fetch(`${baseUrl}/api/persona?id=${encodeURIComponent(pCreate.role.id)}`, { method: "DELETE" });
+    const delActiveRes = await apiFetch(`${baseUrl}/api/persona?id=${encodeURIComponent(pCreate.role.id)}`, { method: "DELETE" });
     assert.equal(delActiveRes.status, 400);
 
     // Switch back to original role, then delete temporary role
     const firstRoleId = pNoDup.persona.roles.find(r => r.id !== pCreate.role.id).id;
-    const swRes = await fetch(`${baseUrl}/api/persona`, {
+    const swRes = await apiFetch(`${baseUrl}/api/persona`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ active_role_id: firstRoleId })
     });
     assert.equal(swRes.status, 200);
-    const delRes = await fetch(`${baseUrl}/api/persona?id=${encodeURIComponent(pCreate.role.id)}`, { method: "DELETE" });
+    const delRes = await apiFetch(`${baseUrl}/api/persona?id=${encodeURIComponent(pCreate.role.id)}`, { method: "DELETE" });
     assert.equal(delRes.status, 200);
     assert.equal((await delRes.json()).persona.roles.length, roleCountAfterCreate - 1);
 
@@ -224,19 +232,20 @@ test("LoopCraft OL v6.1.0 end-to-end: persona onboarding, worktree topology, Jir
         { id: "custom-legacy", local_names: ["custom-legacy"], note: "Custom skill without tier" }
       ]
     }, null, 2));
-    const legacySkillsState = await (await fetch(`${baseUrl}/api/state?enclave=acme-app`)).json();
+    const legacySkillsState = await (await apiFetch(`${baseUrl}/api/state?enclave=acme-app`)).json();
     assert.ok(legacySkillsState.skills.every(s => typeof s.tier === "string" && s.tier !== "undefined"));
     const legacyPonytail = legacySkillsState.skills.find(s => s.id === "ponytail");
     assert.equal(legacyPonytail.tier, "preset");
 
     // Bug #5: Install fails cleanly (ok: false) if skill directory is still missing after install command
-    const failInstallRes = await (await fetch(`${baseUrl}/api/skills/install`, {
+    const failInstallRes = await (await apiFetch(`${baseUrl}/api/skills/install`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ id: "ponytail" })
     })).json();
     assert.equal(failInstallRes.ok, false);
     assert.match(failInstallRes.error, /not found after install/i);
+    assert.ok(fs.existsSync(path.join(fakeHome, ".gemini", "config", "agents", "loopcraft-reviewer.md")));
   } finally {
     srv.close();
     process.env.HOME = prevHome;
@@ -305,6 +314,7 @@ test("6-screen installer templates, SSE install/events, zero-arg routing, upgrad
   const srv = createControlPlaneServer({ defaultCwd: wsDir });
   await new Promise(resolve => srv.listen(0, "127.0.0.1", resolve));
   const baseUrl = `http://127.0.0.1:${srv.address().port}`;
+  const apiFetch = makeAuthedFetch(srv);
   try {
     // Uninstalled -> GET / renders installer
     const rUninst = await (await fetch(`${baseUrl}/`)).text();
@@ -312,11 +322,11 @@ test("6-screen installer templates, SSE install/events, zero-arg routing, upgrad
     const rAppForce = await (await fetch(`${baseUrl}/?mode=app`)).text();
     assert.match(rAppForce, /class="folder-nav"/);
 
-    const probe = await (await fetch(`${baseUrl}/api/probe`)).json();
+    const probe = await (await apiFetch(`${baseUrl}/api/probe`)).json();
     assert.ok(Array.isArray(probe.system) && probe.system.some(x => x.id === "node"));
     assert.ok(Array.isArray(probe.runtimes));
 
-    const prevSkills = await (await fetch(`${baseUrl}/api/skills/preview`, {
+    const prevSkills = await (await apiFetch(`${baseUrl}/api/skills/preview`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ archetype: "fullstack", signals: ["django"] })
@@ -324,7 +334,7 @@ test("6-screen installer templates, SSE install/events, zero-arg routing, upgrad
     assert.ok(prevSkills.skills.length > 0);
 
     // Run SSE installer endpoint (skipSkillInstall for offline test determinism)
-    const sseInstallRes = await fetch(`${baseUrl}/api/install/run`, {
+    const sseInstallRes = await apiFetch(`${baseUrl}/api/install/run`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -347,14 +357,14 @@ test("6-screen installer templates, SSE install/events, zero-arg routing, upgrad
     assert.match(rInstalled, /class="folder-nav"/);
 
     // SSE /api/events receives state-changed upon ticket creation
-    const evRes = await fetch(`${baseUrl}/api/events`);
+    const evRes = await apiFetch(`${baseUrl}/api/events`);
     assert.equal(evRes.status, 200);
     const reader = evRes.body.getReader();
     const dec = new TextDecoder();
     const firstChunk = dec.decode((await reader.read()).value);
     assert.match(firstChunk, /event: ready/);
 
-    const tkCreate = await fetch(`${baseUrl}/api/tickets`, {
+    const tkCreate = await apiFetch(`${baseUrl}/api/tickets`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ enclave: "demo", title: "Verify SSE event" })
@@ -463,15 +473,16 @@ test("Built-in CEO role, custom onboarding role persistence, and POST /api/roles
   const srv = createControlPlaneServer({ defaultCwd: wsDir });
   await new Promise(resolve => srv.listen(0, "127.0.0.1", resolve));
   const baseUrl = `http://127.0.0.1:${srv.address().port}`;
+  const apiFetch = makeAuthedFetch(srv);
 
   try {
     // 1. Built-in CEO archetype exists and recommends CEO preset skills
-    const initState = await (await fetch(`${baseUrl}/api/state`)).json();
+    const initState = await (await apiFetch(`${baseUrl}/api/state`)).json();
     const ceoArch = (initState.archetypes || []).find(a => a.id === "ceo");
     assert.ok(ceoArch, "Built-in 'ceo' archetype must exist in defaults/personas.json");
     assert.match(ceoArch.label, /CEO/);
 
-    const ceoSkills = await (await fetch(`${baseUrl}/api/skills/preview`, {
+    const ceoSkills = await (await apiFetch(`${baseUrl}/api/skills/preview`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ archetype: "ceo", signals: [] })
@@ -480,7 +491,7 @@ test("Built-in CEO role, custom onboarding role persistence, and POST /api/roles
     assert.ok(recIds.includes("graphify") && recIds.includes("humanizer"), "CEO preset skills must be recommended");
 
     // 2. Onboarding with custom role title (e.g. 'CEO' while fullstack card or custom role selected) never overwrites default-fullstack
-    const instRes = await fetch(`${baseUrl}/api/install/run`, {
+    const instRes = await apiFetch(`${baseUrl}/api/install/run`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -497,21 +508,21 @@ test("Built-in CEO role, custom onboarding role persistence, and POST /api/roles
     assert.equal(instRes.status, 200);
     await instRes.text();
 
-    const stAfterCustom = await (await fetch(`${baseUrl}/api/state?enclave=exec-ws`)).json();
+    const stAfterCustom = await (await apiFetch(`${baseUrl}/api/state?enclave=exec-ws`)).json();
     assert.equal(stAfterCustom.persona.active.title, "CEO");
     assert.equal(stAfterCustom.persona.active_role_id, "ceo");
     assert.notEqual(stAfterCustom.persona.active_role_id, "default-fullstack");
     assert.equal(stAfterCustom.workspace.role_id, "ceo");
 
     // 3. POST /api/roles/generate validates empty prompts and synthesizes structured roles offline
-    const badGen = await fetch(`${baseUrl}/api/roles/generate`, {
+    const badGen = await apiFetch(`${baseUrl}/api/roles/generate`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ prompt: "   " })
     });
     assert.equal(badGen.status, 400);
 
-    const genCeo = await (await fetch(`${baseUrl}/api/roles/generate`, {
+    const genCeo = await (await apiFetch(`${baseUrl}/api/roles/generate`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ prompt: "CEO managing product strategy, engineering priorities, and release readiness" })
@@ -523,7 +534,7 @@ test("Built-in CEO role, custom onboarding role persistence, and POST /api/roles
     assert.ok(genCeo.role.governance_hint.length > 10);
     assert.ok(genCeo.role.subagent_framing.length > 10);
 
-    const genArch = await (await fetch(`${baseUrl}/api/roles/generate`, {
+    const genArch = await (await apiFetch(`${baseUrl}/api/roles/generate`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ prompt: "Staff Django & Security Architect overseeing APIs, Postgres migrations, and OWASP reviews" })
@@ -534,7 +545,7 @@ test("Built-in CEO role, custom onboarding role persistence, and POST /api/roles
     assert.ok(genArch.role.preferred_skills.includes("supabase-postgres-best-practices"));
 
     // Save generated role via POST /api/persona and confirm activation & structured fields persist
-    const savedGen = await (await fetch(`${baseUrl}/api/persona`, {
+    const savedGen = await (await apiFetch(`${baseUrl}/api/persona`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(genArch.role)
@@ -583,10 +594,11 @@ test("Mission Control Dashboard default home, top nav Board access, telemetry, S
   const srv = createControlPlaneServer({ defaultCwd: wsDir });
   await new Promise(resolve => srv.listen(0, "127.0.0.1", resolve));
   const baseUrl = `http://127.0.0.1:${srv.address().port}`;
+  const apiFetch = makeAuthedFetch(srv);
 
   try {
     // Install/bind multi-repo workspace so GET / renders app mode (not installer)
-    const instRes = await fetch(`${baseUrl}/api/install/run`, {
+    const instRes = await apiFetch(`${baseUrl}/api/install/run`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -615,7 +627,7 @@ test("Mission Control Dashboard default home, top nav Board access, telemetry, S
     }
 
     // 2. Smart Intake (POST /api/intake) parses NL prompt -> priority, type, repo, harness & creates ticket
-    const intakeRes = await fetch(`${baseUrl}/api/intake`, {
+    const intakeRes = await apiFetch(`${baseUrl}/api/intake`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -633,14 +645,14 @@ test("Mission Control Dashboard default home, top nav Board access, telemetry, S
     assert.equal(intakeJson.ticket.stage, "ready");
 
     // Create a Backlog ticket and mark the P1 ticket Done to test completion rate & history.jsonl
-    const tkBacklog = await (await fetch(`${baseUrl}/api/tickets`, {
+    const tkBacklog = await (await apiFetch(`${baseUrl}/api/tickets`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ enclave: "commerce", title: "Add metrics export", column: "backlog" })
     })).json();
     assert.equal(tkBacklog.ok, true);
 
-    const patchDone = await fetch(`${baseUrl}/api/tickets/${encodeURIComponent(intakeJson.ticket.id)}`, {
+    const patchDone = await apiFetch(`${baseUrl}/api/tickets/${encodeURIComponent(intakeJson.ticket.id)}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ enclave: "commerce", column: "complete", skipDistill: true })
@@ -654,7 +666,7 @@ test("Mission Control Dashboard default home, top nav Board access, telemetry, S
       ["gemini", 15000, 2500, 5000],
       ["codex", 8000, 2000, 1500]
     ]) {
-      const evRes = await fetch(`${baseUrl}/api/telemetry/event`, {
+      const evRes = await apiFetch(`${baseUrl}/api/telemetry/event`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -671,7 +683,7 @@ test("Mission Control Dashboard default home, top nav Board access, telemetry, S
       assert.equal(evRes.status, 201);
     }
 
-    const dashBeforePromote = await (await fetch(`${baseUrl}/api/dashboard?enclave=commerce&refresh=1`)).json();
+    const dashBeforePromote = await (await apiFetch(`${baseUrl}/api/dashboard?enclave=commerce&refresh=1`)).json();
     assert.equal(dashBeforePromote.board_flow.done, 1);
     assert.equal(dashBeforePromote.board_flow.backlog, 1);
     assert.equal(dashBeforePromote.board_flow.completion_rate, 50);
@@ -691,7 +703,7 @@ test("Mission Control Dashboard default home, top nav Board access, telemetry, S
     assert.ok(stalled.days_since_last_commit >= 7);
 
     // 1-click closing ticket from stalled-project nudge
-    const nudgeRes = await fetch(`${baseUrl}/api/nudges/create-ticket`, {
+    const nudgeRes = await apiFetch(`${baseUrl}/api/nudges/create-ticket`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -709,7 +721,7 @@ test("Mission Control Dashboard default home, top nav Board access, telemetry, S
     const claudeSess = dashBeforePromote.sessions.find(s => s.harness === "claude");
     assert.ok(claudeSess);
     assert.equal(claudeSess.suggest_ticket, true);
-    const promRes = await fetch(`${baseUrl}/api/sessions/${encodeURIComponent(claudeSess.id)}/promote`, {
+    const promRes = await apiFetch(`${baseUrl}/api/sessions/${encodeURIComponent(claudeSess.id)}/promote`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: "{}"
@@ -719,7 +731,7 @@ test("Mission Control Dashboard default home, top nav Board access, telemetry, S
     assert.equal(promJson.already_promoted, false);
     assert.match(promJson.ticket.description, /src\/webhooks\/stripe\.mjs/);
 
-    const promAgain = await fetch(`${baseUrl}/api/sessions/${encodeURIComponent(claudeSess.id)}/promote`, {
+    const promAgain = await apiFetch(`${baseUrl}/api/sessions/${encodeURIComponent(claudeSess.id)}/promote`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: "{}"
@@ -728,7 +740,7 @@ test("Mission Control Dashboard default home, top nav Board access, telemetry, S
     assert.equal((await promAgain.json()).already_promoted, true);
 
     // Verify enclave completion history recorded into history.jsonl and exposed via /api/state
-    const stEnd = await (await fetch(`${baseUrl}/api/state?enclave=commerce`)).json();
+    const stEnd = await (await apiFetch(`${baseUrl}/api/state?enclave=commerce`)).json();
     assert.ok(stEnd.dashboard);
     assert.ok(Array.isArray(stEnd.brain.history));
     assert.ok(stEnd.brain.history.some(h => h.event === "ticket_completed" && h.ticket_id === intakeJson.ticket.id));
@@ -812,8 +824,9 @@ test("Source-aware harness provenance across detectInitiatingHarness, CLI, hooks
   const srv = createControlPlaneServer({ defaultCwd: wsDir });
   await new Promise(resolve => srv.listen(0, "127.0.0.1", resolve));
   const baseUrl = `http://127.0.0.1:${srv.address().port}`;
+  const apiFetch = makeAuthedFetch(srv);
   try {
-    const uiTkRes = await fetch(`${baseUrl}/api/tickets`, {
+    const uiTkRes = await apiFetch(`${baseUrl}/api/tickets`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ enclave: "prov", title: "UI initiated backlog item" })
@@ -823,7 +836,7 @@ test("Source-aware harness provenance across detectInitiatingHarness, CLI, hooks
     assert.equal(uiTk.initiated_by, "ui");
     assert.equal(uiTk.harness, "");
 
-    const uiIntakeRes = await fetch(`${baseUrl}/api/intake`, {
+    const uiIntakeRes = await apiFetch(`${baseUrl}/api/intake`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ enclave: "prov", text: "Add dark mode contrast check" })
@@ -833,7 +846,7 @@ test("Source-aware harness provenance across detectInitiatingHarness, CLI, hooks
     assert.equal(uiIntake.ticket.initiated_by, "ui");
     assert.equal(uiIntake.routing.initiated_by, "ui");
 
-    const promRes = await fetch(`${baseUrl}/api/sessions/${encodeURIComponent(claudeTelemOut.session.id)}/promote`, {
+    const promRes = await apiFetch(`${baseUrl}/api/sessions/${encodeURIComponent(claudeTelemOut.session.id)}/promote`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: "{}"
@@ -867,14 +880,14 @@ test("Source-aware harness provenance across detectInitiatingHarness, CLI, hooks
     ], { ...cleanEnv, ANTIGRAVITY_SESSION_ID: "agy-active" }, wsDir);
     assert.equal(extraTelem.status, 0, extraTelem.stderr);
 
-    const beforeStopState = await (await fetch(`${baseUrl}/api/state?enclave=prov`)).json();
+    const beforeStopState = await (await apiFetch(`${baseUrl}/api/state?enclave=prov`)).json();
     assert.ok(beforeStopState.dashboard.tokens_spend.active_sessions_count >= 1);
 
     const stopRes = runCli(["session", "stop"], { ...cleanEnv, CODEX_THREAD_ID: "cdx-stop" }, wsDir);
     assert.equal(stopRes.status, 0, stopRes.stderr);
     assert.equal(fs.existsSync(path.join(wsDir, ".loop", "session.active")), false);
 
-    const afterStopState = await (await fetch(`${baseUrl}/api/state?enclave=prov`)).json();
+    const afterStopState = await (await apiFetch(`${baseUrl}/api/state?enclave=prov`)).json();
     assert.equal(afterStopState.dashboard.tokens_spend.active_sessions_count, 0);
 
     // 6. loopcraft init --help / -h exits 0 cleanly without creating .installed.json or launching installer

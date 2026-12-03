@@ -638,9 +638,36 @@ export function saveWorkspaces(wsData) {
   return wsData;
 }
 
+export function assertSafePathSegment(raw, label = "identifier") {
+  const val = String(raw || "").trim();
+  if (
+    !val ||
+    val === "." ||
+    val === ".." ||
+    val.includes("..") ||
+    val.includes("/") ||
+    val.includes("\\") ||
+    val.includes("\0") ||
+    !/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,80}$/.test(val)
+  ) {
+    const err = new Error(`Invalid ${label}: '${String(raw || "").slice(0, 48)}'.`);
+    err.statusCode = 400;
+    throw err;
+  }
+  return val;
+}
+
 export function getEnclaveDir(enclaveName) {
   migrateLegacyUserState();
-  return path.join(getUserHome(), "enclaves", enclaveName);
+  const safeName = assertSafePathSegment(enclaveName || "default", "enclave name");
+  const enclavesRoot = canonicalPath(path.join(getUserHome(), "enclaves"));
+  const target = canonicalPath(path.join(enclavesRoot, safeName));
+  if (!target.startsWith(enclavesRoot + path.sep)) {
+    const err = new Error(`Unsafe enclave path rejected for '${safeName}'.`);
+    err.statusCode = 400;
+    throw err;
+  }
+  return target;
 }
 
 export function deriveTicketPrefix(enclaveName) {
@@ -943,7 +970,7 @@ export function createTicket(enclaveName, input) {
   const idxPath = path.join(dir, "tickets", "index.json");
   const idx = readJsonSafe(idxPath, { version: "6.0", enclave: enc, tickets: [] });
 
-  const id = `${board.ticket_prefix}-${board.next_seq}`;
+  const id = assertSafePathSegment(`${board.ticket_prefix}-${board.next_seq}`, "ticket id");
   board.next_seq += 1;
   saveBoard(enc, board);
 
@@ -983,13 +1010,14 @@ export function createTicket(enclaveName, input) {
 }
 
 export function updateTicket(enclaveName, ticketId, patch) {
+  const safeTicketId = assertSafePathSegment(ticketId, "ticket id");
   const enc = enclaveName && enclaveName !== "unbound" ? enclaveName : "default";
   const dir = ensureEnclaveScaffold(enc);
   const board = getBoard(enc);
   const idxPath = path.join(dir, "tickets", "index.json");
   const idx = readJsonSafe(idxPath, { version: "6.0", enclave: enc, tickets: [] });
 
-  const ticket = (idx.tickets || []).find(t => t.id.toUpperCase() === String(ticketId).toUpperCase());
+  const ticket = (idx.tickets || []).find(t => t.id.toUpperCase() === safeTicketId.toUpperCase());
   if (!ticket) throw new Error(`Ticket '${ticketId}' not found in enclave '${enc}'.`);
 
   const prevStage = ticket.stage;
@@ -1056,18 +1084,19 @@ export function updateTicket(enclaveName, ticketId, patch) {
 }
 
 export function deleteTicket(enclaveName, ticketId) {
+  const safeTicketId = assertSafePathSegment(ticketId, "ticket id");
   const enc = enclaveName && enclaveName !== "unbound" ? enclaveName : "default";
   const dir = ensureEnclaveScaffold(enc);
   const idxPath = path.join(dir, "tickets", "index.json");
   const idx = readJsonSafe(idxPath, { version: "6.0", enclave: enc, tickets: [] });
   const before = idx.tickets.length;
-  idx.tickets = idx.tickets.filter(t => t.id.toUpperCase() !== String(ticketId).toUpperCase());
-  if (idx.tickets.length === before) throw new Error(`Ticket '${ticketId}' not found.`);
+  idx.tickets = idx.tickets.filter(t => t.id.toUpperCase() !== safeTicketId.toUpperCase());
+  if (idx.tickets.length === before) throw new Error(`Ticket '${safeTicketId}' not found.`);
   writeJson(idxPath, idx);
-  const md = path.join(dir, "tickets", `${ticketId.toUpperCase()}.md`);
+  const md = path.join(dir, "tickets", `${safeTicketId.toUpperCase()}.md`);
   if (fs.existsSync(md)) fs.unlinkSync(md);
   invalidateStalledCache();
-  return { deleted: ticketId.toUpperCase() };
+  return { deleted: safeTicketId.toUpperCase() };
 }
 
 // ── Install State Manifest (~/.loopcraft/.installed.json) ───────────────────
@@ -1253,7 +1282,7 @@ export function probeEnvironment(env = process.env, argv = process.argv) {
   const runtimes = [
     { id: "claude", name: "Claude Code", ok: fs.existsSync(path.join(h, ".claude")) || hasBin("claude"), primary: initiatingHarness === "claude" },
     { id: "antigravity", name: "Antigravity", ok: fs.existsSync(path.join(h, ".agents")) || hasBin("agy"), primary: initiatingHarness === "antigravity" },
-    { id: "gemini", name: "Gemini CLI", ok: fs.existsSync(path.join(h, ".gemini")) || hasBin("gemini"), primary: initiatingHarness === "gemini" },
+    { id: "gemini", name: "Gemini CLI", ok: fs.existsSync(path.join(h, ".gemini", "config")) || fs.existsSync(path.join(h, ".gemini")) || hasBin("gemini"), primary: initiatingHarness === "gemini" },
     { id: "codex", name: "Codex CLI", ok: fs.existsSync(path.join(h, ".codex")) || hasBin("codex"), primary: initiatingHarness === "codex" }
   ].sort((a, b) => Number(b.primary) - Number(a.primary));
   const scanners = ["gitleaks", "opengrep", "trivy", "osv-scanner"].map(id => ({

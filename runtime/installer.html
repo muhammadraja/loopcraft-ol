@@ -482,9 +482,11 @@ async function runLiveInstall() {
   };
 
   try {
+    const headers = { 'Content-Type': 'application/json' };
+    if (typeof LOOPCRAFT_TOKEN === 'string' && LOOPCRAFT_TOKEN) headers['X-LoopCraft-Token'] = LOOPCRAFT_TOKEN;
     const res = await fetch('/api/install/run', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       body: JSON.stringify(payload)
     });
     const reader = res.body.getReader();

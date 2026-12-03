@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="loopcraft-token" content="{{API_TOKEN}}">
 <title>LoopCraft Orchestration Layer v6.1 — Local Control Plane</title>
 <link rel="icon" type="image/svg+xml" href="/logo.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -985,8 +986,18 @@ function openModal(id) { document.getElementById(id)?.classList.add('open'); }
 function closeModal(id) { document.getElementById(id)?.classList.remove('open'); }
 function toggleDisclosure(id) { document.getElementById(id)?.classList.toggle('open'); }
 
+const LOOPCRAFT_TOKEN = document.querySelector('meta[name="loopcraft-token"]')?.getAttribute('content') || '';
+
+function authUrl(url) {
+  if (!LOOPCRAFT_TOKEN) return url;
+  return url + (url.includes('?') ? '&' : '?') + 'token=' + encodeURIComponent(LOOPCRAFT_TOKEN);
+}
+
 async function api(url, opts = {}) {
-  const res = await fetch(url, { headers: { 'Content-Type': 'application/json' }, ...opts });
+  const baseHeaders = { 'Content-Type': 'application/json' };
+  if (LOOPCRAFT_TOKEN) baseHeaders['X-LoopCraft-Token'] = LOOPCRAFT_TOKEN;
+  const mergedHeaders = { ...baseHeaders, ...(opts.headers || {}) };
+  const res = await fetch(url, { ...opts, headers: mergedHeaders });
   const data = await res.json();
   if (!res.ok) throw new Error(data.error || 'Request failed');
   return data;
