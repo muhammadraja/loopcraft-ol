@@ -397,6 +397,66 @@ async function main() {
     assertZeroErrors("Journey 5 (AI Role Builder & Switch)");
     results.push("PASS | Journey 5: AI Role Builder (focus_areas, governance_hint, preferred_skills) + Role Switch");
 
+    // ── Journey 6: Kanban Card Overflow Containment & Path Pill Tooltips
+    await page.locator('.folder-nav [data-view="board"]').click();
+    await page.locator("#view-board.view.active").waitFor({ state: "visible" });
+
+    const longTitle = "sec(payments,credits,memberships): harden_checkout_credit_redemption_and_webhook_verification_without_spaces";
+    const longRepo = "/Users/example/very/deeply/nested/workspace/spaceframes-platform-monorepo";
+    const longWorktree = "/Users/example/very/deeply/nested/workspace/.claude/worktrees/optimistic-moore-fd649b-long-branch";
+
+    const createdOverflow = await page.evaluate(async ({ title, repo, worktree }) => {
+      const enc = typeof activeEnclave !== "undefined" ? activeEnclave : "demo-repo";
+      const res = await api("/api/tickets", {
+        method: "POST",
+        body: JSON.stringify({
+          enclave: enc,
+          title,
+          repos: [repo],
+          worktree,
+          column: "ready-for-dev",
+          priority: "P1",
+        }),
+      });
+      if (typeof refreshAll === "function") await refreshAll();
+      return res.ticket;
+    }, { title: longTitle, repo: longRepo, worktree: longWorktree });
+
+    const overflowCard = page.locator(".kanban .card", { hasText: createdOverflow.id });
+    await overflowCard.waitFor({ state: "visible" });
+
+    const overflowMetrics = await overflowCard.evaluate((card, expected) => {
+      const cardRect = card.getBoundingClientRect();
+      const titleEl = card.querySelector(".card-title");
+      const tags = [...card.querySelectorAll(".meta .tag")];
+      const repoTag = tags.find(el => (el.textContent || "").includes(expected.repo));
+      const wtTag = tags.find(el => (el.textContent || "").includes("wt:"));
+      return {
+        cardScrollWidth: card.scrollWidth,
+        cardClientWidth: card.clientWidth,
+        titleScrollWidth: titleEl ? titleEl.scrollWidth : -1,
+        titleClientWidth: titleEl ? titleEl.clientWidth : -1,
+        tagsOverflowing: tags.filter(el => el.getBoundingClientRect().right > cardRect.right + 1).length,
+        repoTitle: repoTag ? repoTag.getAttribute("title") : null,
+        wtTitle: wtTag ? wtTag.getAttribute("title") : null,
+      };
+    }, { repo: longRepo });
+
+    assert.ok(
+      overflowMetrics.cardScrollWidth <= overflowMetrics.cardClientWidth + 1,
+      `Card should not overflow horizontally: ${JSON.stringify(overflowMetrics)}`
+    );
+    assert.ok(
+      overflowMetrics.titleScrollWidth <= overflowMetrics.titleClientWidth + 1,
+      `Long unbroken card title should wrap inside card: ${JSON.stringify(overflowMetrics)}`
+    );
+    assert.equal(overflowMetrics.tagsOverflowing, 0, `No tag pills should extend past card border: ${JSON.stringify(overflowMetrics)}`);
+    assert.equal(overflowMetrics.repoTitle, longRepo);
+    assert.equal(overflowMetrics.wtTitle, longWorktree);
+
+    assertZeroErrors("Journey 6 (Kanban Card Overflow & Path Tooltips)");
+    results.push("PASS | Journey 6: Kanban Card Text Wrap + Truncated Path Pills & Hover Tooltips");
+
     for (const line of results) console.log(`✅ ${line}`);
   } finally {
     if (browser) await browser.close().catch(() => {});
