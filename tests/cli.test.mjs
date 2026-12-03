@@ -845,12 +845,51 @@ test("Source-aware harness provenance across detectInitiatingHarness, CLI, hooks
 
     const probeClaude = probeEnvironment({ HOME: fakeHome, CLAUDECODE: "1" }, []);
     assert.equal(probeClaude.initiating_harness, "claude");
+    assert.equal(probeClaude.runtimes[0].id, "claude");
+    assert.equal(probeClaude.runtimes[0].primary, true);
     assert.equal(probeClaude.runtimes.find(r => r.id === "claude")?.primary, true);
     assert.equal(probeClaude.runtimes.find(r => r.id === "gemini")?.primary, false);
 
     const probeCodex = probeEnvironment({ HOME: fakeHome, CODEX_THREAD_ID: "t-1" }, []);
     assert.equal(probeCodex.initiating_harness, "codex");
-    assert.equal(probeCodex.runtimes.find(r => r.id === "codex")?.primary, true);
+    assert.equal(probeCodex.runtimes[0].id, "codex");
+    assert.equal(probeCodex.runtimes[0].primary, true);
+
+    // 5. Session stop cleans active marker + all active sessions so /api/state reports active_sessions_count: 0
+    const startRes = runCli(["session", "start"], { ...cleanEnv, CLAUDECODE: "1" }, wsDir);
+    assert.equal(startRes.status, 0, startRes.stderr);
+    assert.ok(fs.existsSync(path.join(wsDir, ".loop", "session.active")));
+
+    // Add a second active session from another harness in the same enclave/repo
+    const extraTelem = runCli([
+      "telemetry", "log", "--enclave", "prov", "--repo", path.basename(wsDir),
+      "--summary", "Secondary harness active session", "--json"
+    ], { ...cleanEnv, ANTIGRAVITY_SESSION_ID: "agy-active" }, wsDir);
+    assert.equal(extraTelem.status, 0, extraTelem.stderr);
+
+    const beforeStopState = await (await fetch(`${baseUrl}/api/state?enclave=prov`)).json();
+    assert.ok(beforeStopState.dashboard.tokens_spend.active_sessions_count >= 1);
+
+    const stopRes = runCli(["session", "stop"], { ...cleanEnv, CODEX_THREAD_ID: "cdx-stop" }, wsDir);
+    assert.equal(stopRes.status, 0, stopRes.stderr);
+    assert.equal(fs.existsSync(path.join(wsDir, ".loop", "session.active")), false);
+
+    const afterStopState = await (await fetch(`${baseUrl}/api/state?enclave=prov`)).json();
+    assert.equal(afterStopState.dashboard.tokens_spend.active_sessions_count, 0);
+
+    // 6. loopcraft init --help / -h exits 0 cleanly without creating .installed.json or launching installer
+    const helpHome = fs.mkdtempSync(path.join(os.tmpdir(), "lc-init-help-"));
+    try {
+      for (const flag of ["--help", "-h"]) {
+        const hRes = runCli(["init", flag], { ...cleanEnv, HOME: helpHome }, wsDir);
+        assert.equal(hRes.status, 0, hRes.stderr);
+        assert.match(hRes.stdout, /loopcraft init \[options\]/);
+        assert.match(hRes.stdout, /--upgrade/);
+        assert.equal(fs.existsSync(path.join(helpHome, ".loopcraft", ".installed.json")), false);
+      }
+    } finally {
+      fs.rmSync(helpHome, { recursive: true, force: true });
+    }
   } finally {
     srv.close();
     process.env.HOME = prevHome;

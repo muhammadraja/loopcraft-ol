@@ -154,6 +154,42 @@ class GuardrailTests(unittest.TestCase):
                 if expected != "gemini":
                     self.assertNotEqual(doc["sessions"][-1]["harness"], "gemini")
 
+    def test_stop_event_closes_all_active_sessions_across_harnesses(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            fake_home = Path(tmp) / "home"
+            repo = Path(tmp) / "multi-stop-repo"
+            fake_home.mkdir()
+            (repo / ".loop").mkdir(parents=True)
+            (repo / ".loop" / "session.active").write_text("1\n", encoding="utf-8")
+
+            invoke_guard(
+                {"tool_name": "Edit", "tool_input": {"file_path": "a.py"}},
+                repo,
+                runtime="auto",
+                event="post_tool_use",
+                env_extra={"HOME": str(fake_home), "CLAUDECODE": "1"},
+                scrub_hosts=True,
+            )
+            invoke_guard(
+                {"toolCall": {"name": "Edit", "args": {"Path": "b.py"}}},
+                repo,
+                runtime="auto",
+                event="post_tool_use",
+                env_extra={"HOME": str(fake_home), "ANTIGRAVITY_SESSION_ID": "agy-2"},
+                scrub_hosts=True,
+            )
+            invoke_guard(
+                {},
+                repo,
+                runtime="auto",
+                event="stop",
+                env_extra={"HOME": str(fake_home), "CODEX_THREAD_ID": "cdx-stop"},
+                scrub_hosts=True,
+            )
+            doc = json.loads((fake_home / ".loopcraft" / "user" / "telemetry.json").read_text(encoding="utf-8"))
+            active_left = [s for s in doc["sessions"] if s.get("status") != "completed"]
+            self.assertEqual(len(active_left), 0)
+
 
 if __name__ == "__main__":
     unittest.main()

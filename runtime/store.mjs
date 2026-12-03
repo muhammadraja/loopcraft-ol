@@ -1255,7 +1255,7 @@ export function probeEnvironment(env = process.env, argv = process.argv) {
     { id: "antigravity", name: "Antigravity", ok: fs.existsSync(path.join(h, ".agents")) || hasBin("agy"), primary: initiatingHarness === "antigravity" },
     { id: "gemini", name: "Gemini CLI", ok: fs.existsSync(path.join(h, ".gemini")) || hasBin("gemini"), primary: initiatingHarness === "gemini" },
     { id: "codex", name: "Codex CLI", ok: fs.existsSync(path.join(h, ".codex")) || hasBin("codex"), primary: initiatingHarness === "codex" }
-  ];
+  ].sort((a, b) => Number(b.primary) - Number(a.primary));
   const scanners = ["gitleaks", "opengrep", "trivy", "osv-scanner"].map(id => ({
     id,
     ok: hasBin(id) || (id === "opengrep" && hasBin("semgrep"))
@@ -1745,10 +1745,27 @@ export function recordTelemetryEvent(payload = {}) {
   if (isSessionEvent) {
     const sixHoursMs = 6 * 60 * 60 * 1000;
     const eventMs = Date.parse(ts);
-    if (payload.session_id) {
+    if (kind === "session_stop") {
+      const targetCwd = cwd || "";
+      for (const s of doc.sessions) {
+        if (s.status === "completed") continue;
+        const sCwd = s.cwd ? canonicalPath(s.cwd) : "";
+        const matches =
+          (payload.session_id && s.id === payload.session_id) ||
+          (enclave && s.enclave === enclave) ||
+          (repo && s.repo === repo) ||
+          (targetCwd && sCwd && sCwd === targetCwd);
+        if (matches) {
+          s.status = "completed";
+          s.last_event_at = ts;
+          session = s;
+        }
+      }
+    }
+    if (!session && payload.session_id) {
       session = doc.sessions.find(s => s.id === payload.session_id) || null;
     }
-    if (!session) {
+    if (!session && kind !== "session_stop") {
       session = doc.sessions.find(s =>
         s.harness === harness &&
         s.enclave === enclave &&
@@ -1782,7 +1799,7 @@ export function recordTelemetryEvent(payload = {}) {
         ticket_id: event.ticket_id || ""
       };
       doc.sessions.push(session);
-    } else {
+    } else if (kind !== "session_stop") {
       session.last_event_at = ts;
       if (!session.initiated_by) session.initiated_by = initiatedBy;
       if (cwd && !session.cwd) session.cwd = cwd;
@@ -1803,7 +1820,6 @@ export function recordTelemetryEvent(payload = {}) {
         session.summary = `Worked on ${baseNames.join(", ")}${session.touched_files.length > 2 ? ` +${session.touched_files.length - 2}` : ""}`;
       }
       if (payload.status) session.status = payload.status;
-      else if (kind === "session_stop") session.status = "completed";
       if (event.ticket_id && !session.ticket_id) session.ticket_id = event.ticket_id;
     }
 
@@ -1825,6 +1841,58 @@ export function recordTelemetryEvent(payload = {}) {
 
   saveTelemetry(doc);
   return { event, session };
+}
+
+export function stopActiveSessions({ enclave = "", repo = "", cwd = "", harness = "", all = false, summary = "" } = {}) {
+  const doc = loadTelemetry();
+  const ts = new Date().toISOString();
+  const cleanCwd = cwd ? canonicalPath(cwd) : "";
+  const resolvedHarness = harness
+    ? normalizeHarness(harness, { fallback: "cli" })
+    : detectInitiatingHarness(process.env, [], "cli");
+
+  let closedCount = 0;
+  for (const s of doc.sessions) {
+    if (s.status === "completed") continue;
+    const sCwd = s.cwd ? canonicalPath(s.cwd) : "";
+    const matches =
+      all ||
+      (enclave && s.enclave === enclave) ||
+      (repo && s.repo === repo) ||
+      (cleanCwd && sCwd && sCwd === cleanCwd);
+    if (matches) {
+      s.status = "completed";
+      s.last_event_at = ts;
+      if (!s.summary && summary) s.summary = summary;
+      closedCount += 1;
+    }
+  }
+
+  const event = {
+    id: `ev-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+    ts,
+    kind: "session_stop",
+    harness: resolvedHarness,
+    initiated_by: resolvedHarness,
+    enclave: enclave || "default",
+    repo: repo || (cleanCwd ? path.basename(cleanCwd) : "workspace"),
+    tokens_in: 0,
+    tokens_out: 0,
+    tokens_saved: 0,
+    cost_usd: 0,
+    savings_usd: 0,
+    files: [],
+    summary: summary || `Stopped LoopCraft session (${closedCount} closed)`,
+    ticket_id: ""
+  };
+  doc.events.push(event);
+  saveTelemetry(doc);
+
+  return {
+    closed_count: closedCount,
+    remaining_active: doc.sessions.filter(s => s.status !== "completed").length,
+    event
+  };
 }
 
 export function listSessions({ enclave = "", limit = 20 } = {}) {
