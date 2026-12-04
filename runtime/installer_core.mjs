@@ -15,7 +15,9 @@ import {
   writeJson,
   migrateLegacyUserState,
   writeInstalledManifest,
-  detectInitiatingHarness
+  detectInitiatingHarness,
+  probeEnvironment,
+  saveHarnessProfile
 } from "./store.mjs";
 
 export const BUNDLED_SKILLS = ["loopcraft", "security-appsec", "grill", "wildcard"];
@@ -159,7 +161,20 @@ function compileCodexAgent(spec) {
 export function compileAllAgents(targetFilter = "all") {
   const specs = loadAgentSpecs();
   const dirs = getAgentTargetDirs();
-  const targets = targetFilter === "all" ? ["claude", "gemini", "antigravity", "codex"] : [targetFilter];
+  const allTargets = ["claude", "gemini", "antigravity", "codex"];
+  let targets;
+  if (Array.isArray(targetFilter)) {
+    targets = [...new Set(targetFilter.map(t => String(t || "").trim().toLowerCase()).filter(Boolean))];
+    if (targets.length === 0) targets = allTargets;
+  } else if (targetFilter === "detected") {
+    const probed = probeEnvironment();
+    targets = (probed.runtimes || []).filter(r => r.bin_found || r.config_exists).map(r => r.id);
+    if (targets.length === 0) targets = allTargets;
+  } else if (targetFilter === "all") {
+    targets = allTargets;
+  } else {
+    targets = [targetFilter];
+  }
   const written = [];
   for (const t of targets) {
     const dir = dirs[t];
@@ -281,7 +296,16 @@ export function removeHooksCleanly() {
   }
 }
 
-export function refreshOsRuntime({ forceDefaults = false, withHooks = false, upgrade = false, writeManifest = false } = {}) {
+export function refreshOsRuntime({
+  forceDefaults = false,
+  withHooks = false,
+  upgrade = false,
+  writeManifest = false,
+  targets = "all",
+  harnesses = null,
+  primaryHarness = null,
+  customPaths = null
+} = {}) {
   const lcHome = getLcHome();
   ensureDir(lcHome);
   migrateLegacyUserState();
@@ -305,7 +329,8 @@ export function refreshOsRuntime({ forceDefaults = false, withHooks = false, upg
     }
   }
 
-  const compiled = compileAllAgents("all");
+  const targetFilter = Array.isArray(harnesses) && harnesses.length > 0 ? harnesses : targets;
+  const compiled = compileAllAgents(targetFilter);
   const legacyGeminiAgents = path.join(getHome(), ".gemini", "agents");
   if (fs.existsSync(legacyGeminiAgents)) {
     try {
@@ -321,7 +346,15 @@ export function refreshOsRuntime({ forceDefaults = false, withHooks = false, upg
   if (withHooks) registerHooksSafely();
 
   const detected = detectInitiatingHarness(process.env, process.argv, "");
+  let harnessProfile = null;
+  if (harnesses || primaryHarness || customPaths) {
+    harnessProfile = saveHarnessProfile({
+      primary_harness: primaryHarness || (detected !== "unknown" ? detected : undefined),
+      enabled_harnesses: Array.isArray(harnesses) ? harnesses : undefined,
+      custom_paths: customPaths && typeof customPaths === "object" ? customPaths : undefined
+    });
+  }
   const extraManifest = detected && detected !== "unknown" ? { initiating_harness: detected } : {};
   const manifest = writeManifest ? writeInstalledManifest(extraManifest) : null;
-  return { compiled, manifest };
+  return { compiled, manifest, harnessProfile };
 }

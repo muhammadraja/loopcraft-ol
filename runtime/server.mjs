@@ -422,8 +422,14 @@ export function createControlPlaneServer({ defaultCwd = process.cwd(), browseFol
         };
         try {
           emit("step", { label: "1. Runtime & Subagents", status: "running", message: "Scaffolding ~/.loopcraft/ol & compiling 6 subagent specs…" });
-          const rt = refreshOsRuntime({ forceDefaults: true, withHooks: true });
-          emit("step", { label: "1. Runtime & Subagents", status: "ok", message: `Compiled ${rt.compiled.count} agent specs (${rt.compiled.written.length} files written).` });
+          const rt = refreshOsRuntime({
+            forceDefaults: true,
+            withHooks: true,
+            harnesses: Array.isArray(body.harnesses) ? body.harnesses : null,
+            primaryHarness: typeof body.primary_harness === "string" ? body.primary_harness : null,
+            customPaths: body.custom_paths && typeof body.custom_paths === "object" ? body.custom_paths : null
+          });
+          emit("step", { label: "1. Runtime & Subagents", status: "ok", message: `Compiled ${rt.compiled.count} agent specs (${rt.compiled.written.length} files written across ${rt.compiled.targets.join(", ")}).` });
 
           emit("step", { label: "2. Persona & Role", status: "running", message: "Saving active persona role & work context…" });
           const archetype = body.archetype || "fullstack";

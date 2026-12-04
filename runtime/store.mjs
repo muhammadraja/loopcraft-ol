@@ -81,9 +81,158 @@ export function canonicalPath(p) {
   }
 }
 
-export function hasBin(bin) {
-  const res = spawnSync(process.platform === "win32" ? "where" : "which", [bin], { stdio: "ignore" });
-  return res.status === 0;
+export function resolveBin(bin, env = process.env) {
+  const raw = String(bin || "").trim();
+  if (!raw) return null;
+  const exts = process.platform === "win32"
+    ? String(env?.PATHEXT || process.env.PATHEXT || ".EXE;.CMD;.BAT;.COM").split(";").filter(Boolean)
+    : [""];
+  const isExecFile = (filePath) => {
+    try {
+      const st = fs.statSync(filePath);
+      if (!st.isFile()) return false;
+      if (process.platform === "win32") return true;
+      fs.accessSync(filePath, fs.constants.X_OK);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  if (raw.includes("/") || raw.includes("\\")) {
+    for (const ext of exts) {
+      const candidate = ext && !raw.toLowerCase().endsWith(ext.toLowerCase()) ? `${raw}${ext}` : raw;
+      if (isExecFile(candidate)) return candidate;
+    }
+    return isExecFile(raw) ? raw : null;
+  }
+  const pathVal = env && Object.prototype.hasOwnProperty.call(env, "PATH")
+    ? String(env.PATH || "")
+    : String(process.env.PATH || "");
+  for (const dir of pathVal.split(path.delimiter).filter(Boolean)) {
+    for (const ext of exts) {
+      const candidate = path.join(dir, ext ? `${raw}${ext}` : raw);
+      if (isExecFile(candidate)) return candidate;
+      if (!ext && isExecFile(path.join(dir, raw))) return path.join(dir, raw);
+    }
+  }
+  return null;
+}
+
+export function hasBin(bin, env = process.env) {
+  return resolveBin(bin, env) !== null;
+}
+
+export function getBinVersion(binPath, env = process.env) {
+  if (!binPath) return null;
+  try {
+    const res = spawnSync(binPath, ["--version"], {
+      env: env && Object.keys(env).length > 0 ? { ...process.env, ...env } : process.env,
+      encoding: "utf8",
+      shell: false,
+      timeout: 2500
+    });
+    if (res.error) return null;
+    const raw = `${res.stdout || ""}\n${res.stderr || ""}`.trim();
+    if (!raw || (res.status !== 0 && !res.stdout)) return null;
+    const firstLine = raw.split(/\r?\n/).map(l => l.trim()).find(Boolean) || "";
+    return firstLine ? firstLine.slice(0, 80) : null;
+  } catch {
+    return null;
+  }
+}
+
+export const HARNESS_SPECS = {
+  claude: {
+    id: "claude",
+    name: "Claude Code",
+    bin: "claude",
+    config_rel: [".claude"],
+    agent_rel: [".claude", "agents"],
+    headless_supported: true,
+    headless_cmd: "claude -p <prompt>"
+  },
+  antigravity: {
+    id: "antigravity",
+    name: "Antigravity",
+    bin: "agy",
+    config_rel: [".agents"],
+    agent_rel: [".agents", "agents"],
+    headless_supported: false,
+    headless_cmd: null
+  },
+  gemini: {
+    id: "gemini",
+    name: "Gemini CLI",
+    bin: "gemini",
+    config_rel: [".gemini", "config"],
+    fallback_config_rel: [".gemini"],
+    agent_rel: [".gemini", "config", "agents"],
+    headless_supported: true,
+    headless_cmd: "gemini -p <prompt>"
+  },
+  codex: {
+    id: "codex",
+    name: "Codex CLI",
+    bin: "codex",
+    config_rel: [".codex"],
+    agent_rel: [".codex", "agents"],
+    headless_supported: true,
+    headless_cmd: "codex exec <prompt>"
+  }
+};
+
+export function getHarnessProfilePath() {
+  return path.join(getUserHome(), "profile.json");
+}
+
+export function loadHarnessProfile() {
+  const raw = readJsonSafe(getHarnessProfilePath(), {});
+  const primary = raw && HARNESS_SPECS[raw.primary_harness] ? raw.primary_harness : null;
+  const enabled = Array.isArray(raw?.enabled_harnesses)
+    ? [...new Set(raw.enabled_harnesses.map(x => String(x || "").trim().toLowerCase()).filter(id => Boolean(HARNESS_SPECS[id])))]
+    : [];
+  const customPaths = {};
+  if (raw?.custom_paths && typeof raw.custom_paths === "object") {
+    for (const [k, v] of Object.entries(raw.custom_paths)) {
+      if (HARNESS_SPECS[k] && typeof v === "string" && v.trim()) {
+        customPaths[k] = v.trim();
+      }
+    }
+  }
+  return {
+    primary_harness: primary,
+    enabled_harnesses: enabled,
+    custom_paths: customPaths,
+    auth_mode: "delegated-cli",
+    updated_at: typeof raw?.updated_at === "string" ? raw.updated_at : null
+  };
+}
+
+export function saveHarnessProfile(cfg = {}) {
+  const cur = loadHarnessProfile();
+  const nextPrimary = cfg.primary_harness === null
+    ? null
+    : (cfg.primary_harness && HARNESS_SPECS[cfg.primary_harness] ? cfg.primary_harness : cur.primary_harness);
+  const nextEnabled = Array.isArray(cfg.enabled_harnesses)
+    ? [...new Set(cfg.enabled_harnesses.map(x => String(x || "").trim().toLowerCase()).filter(id => Boolean(HARNESS_SPECS[id])))]
+    : cur.enabled_harnesses;
+  const nextCustomPaths = { ...cur.custom_paths };
+  if (cfg.custom_paths && typeof cfg.custom_paths === "object") {
+    for (const [k, v] of Object.entries(cfg.custom_paths)) {
+      if (!HARNESS_SPECS[k]) continue;
+      if (v === null || v === "") delete nextCustomPaths[k];
+      else if (typeof v === "string" && v.trim()) nextCustomPaths[k] = v.trim();
+    }
+  }
+  const out = {
+    primary_harness: nextPrimary,
+    enabled_harnesses: nextEnabled,
+    custom_paths: nextCustomPaths,
+    auth_mode: "delegated-cli",
+    updated_at: new Date().toISOString()
+  };
+  writeJson(getHarnessProfilePath(), out);
+  return out;
 }
 
 export function findInstalledSkillDirs() {
@@ -1276,15 +1425,38 @@ export function installSkillSafely(skillId) {
 
 // ── Environment Probe ───────────────────────────────────────────────────────
 export function probeEnvironment(env = process.env, argv = process.argv) {
-  const h = getHome();
+  const h = env.HOME || getHome();
   const detectedHost = detectInitiatingHarness(env, argv, "");
   const initiatingHarness = HARNESS_META[detectedHost] ? detectedHost : "unknown";
-  const runtimes = [
-    { id: "claude", name: "Claude Code", ok: fs.existsSync(path.join(h, ".claude")) || hasBin("claude"), primary: initiatingHarness === "claude" },
-    { id: "antigravity", name: "Antigravity", ok: fs.existsSync(path.join(h, ".agents")) || hasBin("agy"), primary: initiatingHarness === "antigravity" },
-    { id: "gemini", name: "Gemini CLI", ok: fs.existsSync(path.join(h, ".gemini", "config")) || fs.existsSync(path.join(h, ".gemini")) || hasBin("gemini"), primary: initiatingHarness === "gemini" },
-    { id: "codex", name: "Codex CLI", ok: fs.existsSync(path.join(h, ".codex")) || hasBin("codex"), primary: initiatingHarness === "codex" }
-  ].sort((a, b) => Number(b.primary) - Number(a.primary));
+  const harnessProfile = loadHarnessProfile();
+  const runtimes = Object.values(HARNESS_SPECS).map(spec => {
+    const customBin = harnessProfile.custom_paths?.[spec.id] || null;
+    const binPath = customBin ? resolveBin(customBin, env) : resolveBin(spec.bin, env);
+    const binFound = Boolean(binPath);
+    const version = binFound ? getBinVersion(binPath, env) : null;
+    const configDir = path.join(h, ...spec.config_rel);
+    const fallbackConfigDir = spec.fallback_config_rel ? path.join(h, ...spec.fallback_config_rel) : null;
+    const configExists = fs.existsSync(configDir) || Boolean(fallbackConfigDir && fs.existsSync(fallbackConfigDir));
+    const agentDir = path.join(h, ...spec.agent_rel);
+    const ok = binFound || configExists;
+    const primary = initiatingHarness === spec.id || (initiatingHarness === "unknown" && harnessProfile.primary_harness === spec.id);
+    return {
+      id: spec.id,
+      name: spec.name,
+      bin: spec.bin,
+      ok,
+      primary,
+      bin_found: binFound,
+      bin_path: binPath,
+      version,
+      config_dir: configDir,
+      config_exists: configExists,
+      agent_dir: agentDir,
+      headless_supported: spec.headless_supported,
+      headless_cmd: spec.headless_cmd,
+      auth_mode: "delegated-cli"
+    };
+  }).sort((a, b) => Number(b.primary) - Number(a.primary));
   const scanners = ["gitleaks", "opengrep", "trivy", "osv-scanner"].map(id => ({
     id,
     ok: hasBin(id) || (id === "opengrep" && hasBin("semgrep"))
@@ -1299,6 +1471,8 @@ export function probeEnvironment(env = process.env, argv = process.argv) {
     platform: process.platform,
     initiating_harness: initiatingHarness,
     initiating_harness_label: getHarnessMeta(initiatingHarness).label,
+    auth_mode: "delegated-cli",
+    harness_profile: harnessProfile,
     system: [
       { id: "node", name: "Node.js", version: process.version, ok: true },
       { id: "python3", name: "Python 3", version: (pyRes.stdout || pyRes.stderr || "").trim().replace(/^Python\s+/i, "") || "missing", ok: pyRes.status === 0 },

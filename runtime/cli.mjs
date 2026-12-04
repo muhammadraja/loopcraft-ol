@@ -83,6 +83,8 @@ import {
   stopActiveSessions,
   computeDashboardMetrics,
   detectInitiatingHarness,
+  probeEnvironment,
+  saveHarnessProfile,
   HARNESS_META
 } from "./store.mjs";
 import {
@@ -387,6 +389,14 @@ Options:
     skills_installed: selectedSkills
   });
 
+  const probe = probeEnvironment();
+  const readyHarnesses = (probe.runtimes || []).filter(r => r.bin_found || r.config_exists).map(r => r.id);
+  const primaryHarness = probe.initiating_harness !== "unknown" ? probe.initiating_harness : (readyHarnesses[0] || null);
+  saveHarnessProfile({
+    primary_harness: primaryHarness,
+    enabled_harnesses: readyHarnesses.length ? readyHarnesses : ["claude", "gemini", "antigravity", "codex"]
+  });
+
   const detected = detectRuntimes();
   console.log(`
 ╭───────────────────────────────────────────────────────────────────────╮
@@ -397,7 +407,8 @@ Options:
   Governance : ${profile} (L1 default; change anytime per enclave or in Web UI)
   Enclave    : ${boundEntry ? `${boundEntry.enclave} -> ${boundEntry.path}` : "default (bind anytime via 'loopcraft enclave add' or 'loopcraft ui')"}
   Runtimes   : ${detected.length ? detected.join(", ") : "Antigravity, Gemini CLI, Claude Code, Codex (all wired)"}
-  Subagents  : ${compiled.count} specialists compiled across 4 targets (${compiled.written.length} files)
+  Auth Mode  : Delegated local CLI auth (0 stored API keys)
+  Subagents  : ${compiled.count} specialists compiled across ${compiled.targets.length} targets (${compiled.written.length} files)
   Web UI     : Run 'loopcraft ui' or 'loopcraft board' (http://127.0.0.1:4318)
 `);
 
@@ -1143,6 +1154,16 @@ function cmdDoctor() {
       if (!ok && bin === "graphify" && findInstalledSkillDirs().has("graphify")) { ok = true; label = "graphify (skill)"; }
       console.log(`  ${ok ? "✅" : "⚠️ "} ${label.padEnd(26)} ${desc}`);
     }
+  }
+  console.log(`\nDetected Agent Harnesses (Delegated Local CLI Auth — 0 Stored Keys):`);
+  const probe = probeEnvironment();
+  for (const rt of probe.runtimes || []) {
+    const icon = rt.bin_found ? "✅" : "⚠️ ";
+    const loc = rt.bin_found
+      ? `${rt.bin_path}${rt.version ? ` (${rt.version})` : ""}`
+      : (rt.config_exists ? `config only (${rt.config_dir})` : "missing");
+    const headlessNote = rt.headless_supported && rt.headless_cmd ? `headless: ${rt.headless_cmd}` : "IDE host";
+    console.log(`  ${icon} ${rt.name.padEnd(14)} ${loc} | agents: ${rt.agent_dir} | ${headlessNote}`);
   }
   console.log(`\nLoopCraft v${getOsVersion()} Wiring:`);
   for (const p of [
