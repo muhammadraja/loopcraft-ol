@@ -229,6 +229,23 @@ async function loadProbe() {
         <span class="pill ${it.ok ? 'ok' : ''}">${it.ok ? escapeHtml(it.version || 'Ready') : 'Missing'}</span>
       </div>
     `).join('');
+    const renderHarnessRows = items => items.map(it => {
+      const statusLabel = it.bin_found
+        ? (it.version || 'CLI Ready')
+        : (it.config_exists ? 'Config Only' : 'Missing');
+      const tip = [
+        it.bin_path ? `CLI: ${it.bin_path}` : 'CLI binary not on PATH',
+        it.agent_dir ? `Agents: ${it.agent_dir}` : '',
+        it.headless_supported && it.headless_cmd ? `Headless: ${it.headless_cmd}` : 'IDE host (non-headless)',
+        'Auth: Delegated CLI (0 stored keys)'
+      ].filter(Boolean).join(' · ');
+      return `
+        <div class="probe-row" title="${escapeHtml(tip)}">
+          <span style="display:inline-flex;align-items:center;gap:6px">${escapeHtml(it.name || it.id)}${it.primary ? '<span class="pill accent">Primary Host</span>' : ''}</span>
+          <span class="pill ${it.bin_found ? 'ok' : ''}">${escapeHtml(statusLabel)}</span>
+        </div>
+      `;
+    }).join('');
     const hostBadge = p.initiating_harness && p.initiating_harness !== 'unknown'
       ? ` · Host: ${escapeHtml(p.initiating_harness_label || p.initiating_harness)}`
       : '';
@@ -239,7 +256,8 @@ async function loadProbe() {
       </div>
       <div class="probe-card">
         <div class="tid">AI HARNESSES${hostBadge}</div>
-        ${renderRows(p.runtimes || [])}
+        <div class="muted" style="font-size:11px;margin-bottom:4px">Delegated CLI auth · 0 stored keys</div>
+        ${renderHarnessRows(p.runtimes || [])}
       </div>
       <div class="probe-card">
         <div class="tid">OSS SECURITY (${escapeHtml(p.scanners_ready || '0/4')}) &amp; TOKENS</div>

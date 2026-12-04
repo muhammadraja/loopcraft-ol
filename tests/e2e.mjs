@@ -179,6 +179,9 @@ async function main() {
     await page.goto(`${BASE_URL}/`, { waitUntil: "networkidle" });
     await page.locator("#inst-step-1").waitFor({ state: "visible" });
     await page.locator("#probe-results .probe-card").first().waitFor({ state: "visible" });
+    const probeText = await page.locator("#probe-results").innerText();
+    assert.match(probeText, /Delegated CLI auth/i);
+    assert.match(probeText, /0 stored keys/i);
 
     // Screen 1 -> Screen 2 (Workspace)
     await page.getByRole("button", { name: /Next: Workspace/i }).click();
