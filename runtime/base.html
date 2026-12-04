@@ -733,7 +733,7 @@
   .section-title { font-family: var(--font-display); font-size: 1.25rem; font-weight: 700; letter-spacing: -0.025em; }
   .kanban { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr)); gap: 12px; align-items: start; }
   .col {
-    border-radius: 16px; padding: 12px; min-width: 0; min-height: 440px;
+    border-radius: 16px; padding: 12px; min-width: 0; max-width: 100%; min-height: 440px;
     transition: border-color .2s, background .2s, transform .2s var(--ease-spring);
   }
   .col.drag-over { border-color: var(--accent); background: var(--obsidian-glass-hover); transform: translateY(-2px); }
@@ -763,19 +763,22 @@
 
   .card {
     border-radius: 13px; padding: 12px; margin-bottom: 10px; cursor: grab;
+    min-width: 0; max-width: 100%;
     transition: transform .22s var(--ease-spring), border-color .2s, box-shadow .2s;
     animation: cardPop .26s var(--ease-spring) backwards;
   }
   .card:hover { border-color: rgba(255, 255, 255, 0.30); transform: translateY(-2px); box-shadow: 0 10px 24px -8px rgba(0, 0, 0, .45), var(--specular); }
   .card:active { cursor: grabbing; }
   @keyframes cardPop { from { opacity: 0; transform: translateY(6px) scale(0.985); } to { opacity: 1; transform: translateY(0) scale(1); } }
-  .card-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-bottom: 6px; }
+  .card-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-bottom: 6px; min-width: 0; }
   .tid { font-family: var(--font-mono); font-size: 12px; font-weight: 700; color: var(--accent-text, var(--accent)); display: inline-flex; align-items: center; gap: 6px; }
-  .card-title { font-weight: 600; font-size: 0.9rem; margin-bottom: 8px; color: #F4F7FB; }
-  .meta { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 9px; }
+  .card-title { font-weight: 600; font-size: 0.9rem; margin-bottom: 8px; color: #F4F7FB; overflow-wrap: anywhere; word-break: break-word; min-width: 0; }
+  .meta { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 9px; min-width: 0; max-width: 100%; }
   .tag {
     font-family: var(--font-mono); font-size: 12px; padding: 2px 7px; border-radius: 6px;
     background: rgba(255, 255, 255, 0.08); color: #C2CBD8; border: 1px solid rgba(255, 255, 255, 0.14);
+    display: inline-block; max-width: 100%; min-width: 0;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   }
   .prio-P1 { color: var(--fail); background: rgba(251, 113, 133, 0.14); border-color: var(--fail-border); }
   .prio-P2 { color: var(--warn); border-color: var(--warn-border); }

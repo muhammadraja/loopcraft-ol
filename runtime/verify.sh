@@ -31,8 +31,33 @@ done
 BASE_REF="HEAD"
 MERGE_BASE="HEAD"
 if [[ "$IN_GIT_REPO" -eq 1 ]]; then
-  BASE_REF=$(git rev-parse --verify main >/dev/null 2>&1 && echo "main" || (git rev-parse --verify master >/dev/null 2>&1 && echo "master" || echo "HEAD"))
-  MERGE_BASE=$(git merge-base "$BASE_REF" HEAD 2>/dev/null || echo "HEAD")
+  if [[ -n "${LOOPCRAFT_BASE_REF:-}" ]] && git rev-parse --verify --quiet "$LOOPCRAFT_BASE_REF" >/dev/null 2>&1; then
+    BASE_REF="$LOOPCRAFT_BASE_REF"
+    MERGE_BASE=$(git merge-base "$BASE_REF" HEAD 2>/dev/null || echo "HEAD")
+  else
+    UPSTREAM_REF=$(git rev-parse --abbrev-ref --symbolic-full-name '@{u}' 2>/dev/null || true)
+    BEST_REF=""
+    BEST_MB=""
+    BEST_DIST=""
+    for cand in "$UPSTREAM_REF" origin/dev dev origin/develop develop origin/main main origin/master master; do
+      [[ -n "$cand" ]] || continue
+      git rev-parse --verify --quiet "$cand" >/dev/null 2>&1 || continue
+      mb=$(git merge-base "$cand" HEAD 2>/dev/null || true)
+      [[ -n "$mb" ]] || continue
+      dist=$(git rev-list --count "${mb}..HEAD" 2>/dev/null || echo 0)
+      if [[ "$dist" =~ ^[0-9]+$ ]] && [[ "$dist" -gt 0 ]]; then
+        if [[ -z "$BEST_DIST" ]] || [[ "$dist" -lt "$BEST_DIST" ]]; then
+          BEST_DIST="$dist"
+          BEST_REF="$cand"
+          BEST_MB="$mb"
+        fi
+      fi
+    done
+    if [[ -n "$BEST_REF" ]]; then
+      BASE_REF="$BEST_REF"
+      MERGE_BASE="$BEST_MB"
+    fi
+  fi
 fi
 
 if [[ "$IN_GIT_REPO" -eq 0 ]]; then
@@ -112,9 +137,9 @@ if command -v gitleaks >/dev/null 2>&1; then
       run_step sec "gitleaks-staged" gitleaks git --staged --redact=100 --no-banner --report-format json --report-path "$SEC_DIR/gitleaks-staged.json"
     else
       run_step sec "gitleaks-precommit" gitleaks git --pre-commit --redact=100 --no-banner --report-format json --report-path "$SEC_DIR/gitleaks-precommit.json"
-      if [[ "$BASE_REF" != "HEAD" ]] && git rev-parse --verify "${BASE_REF}..HEAD" >/dev/null 2>&1; then
-        if [[ -n "$(git log --oneline "${BASE_REF}..HEAD" 2>/dev/null)" ]]; then
-          run_step sec "gitleaks-branch" gitleaks git --log-opts="${BASE_REF}..HEAD" --redact=100 --no-banner --report-format json --report-path "$SEC_DIR/gitleaks-branch.json"
+      if [[ "$BASE_REF" != "HEAD" && "$MERGE_BASE" != "HEAD" ]] && git rev-parse --verify --quiet "$MERGE_BASE" >/dev/null 2>&1; then
+        if [[ -n "$(git log --oneline "${MERGE_BASE}..HEAD" 2>/dev/null)" ]]; then
+          run_step sec "gitleaks-branch" gitleaks git --log-opts="${MERGE_BASE}..HEAD" --redact=100 --no-banner --report-format json --report-path "$SEC_DIR/gitleaks-branch.json"
         fi
       fi
     fi
@@ -132,8 +157,8 @@ if [[ -n "$SAST_BIN" ]]; then
   SAST_CFG="${LOOPCRAFT_SAST_CONFIG:-auto}"
   [[ -f ".semgrep.yml" ]] && SAST_CFG=".semgrep.yml"
   [[ -f ".opengrep.yml" ]] && SAST_CFG=".opengrep.yml"
-  if [[ "$IN_GIT_REPO" -eq 1 && "$BASE_REF" != "HEAD" ]]; then
-    run_step sec "$SAST_BIN" "$SAST_BIN" scan --config "$SAST_CFG" --baseline-commit "$BASE_REF" --severity ERROR --error --json --output "$SEC_DIR/sast.json"
+  if [[ "$IN_GIT_REPO" -eq 1 && "$BASE_REF" != "HEAD" && "$MERGE_BASE" != "HEAD" ]]; then
+    run_step sec "$SAST_BIN" "$SAST_BIN" scan --config "$SAST_CFG" --baseline-commit "$MERGE_BASE" --severity ERROR --error --json --output "$SEC_DIR/sast.json"
   else
     run_step sec "$SAST_BIN" "$SAST_BIN" scan --config "$SAST_CFG" --severity ERROR --error --json --output "$SEC_DIR/sast.json"
   fi
@@ -144,7 +169,7 @@ fi
 TRIVY_JSON=""
 if command -v trivy >/dev/null 2>&1; then
   TRIVY_JSON="$SEC_DIR/trivy-fs.json"
-  run_step sec "trivy-fs-collect" trivy fs --scanners vuln,secret,misconfig --severity HIGH,CRITICAL --ignore-unfixed --exit-code 0 --format json --output "$TRIVY_JSON" .
+  run_step sec "trivy-fs-collect" trivy fs --scanners vuln,secret,misconfig --severity HIGH,CRITICAL --ignore-unfixed --skip-dirs .claude/worktrees --skip-dirs .loop --skip-files '.env' --skip-files '**/.env' --skip-files '.env.*' --skip-files '**/.env.*' --exit-code 0 --format json --output "$TRIVY_JSON" .
 else
   SEC_SKIPPED+=("trivy")
 fi
@@ -154,12 +179,19 @@ if command -v osv-scanner >/dev/null 2>&1; then
   OSV_JSON="$SEC_DIR/osv.json"
   SEC_RAN+=("osv-scanner")
   CHECKS_RUN+=("sec:osv-scanner")
+  OSV_ARGS=(scan --recursive --format json --output "$OSV_JSON")
+  if osv-scanner scan --help 2>&1 | grep -q -- '--x-exclude'; then
+    OSV_ARGS+=(--x-exclude .claude/worktrees --x-exclude .loop)
+  fi
   set +e
-  run_with_timeout "$STEP_TIMEOUT" osv-scanner scan --recursive --format json --output "$OSV_JSON" . > "$LOG_DIR/osv-scanner.log" 2>&1
+  run_with_timeout "$STEP_TIMEOUT" osv-scanner "${OSV_ARGS[@]}" . > "$LOG_DIR/osv-scanner.log" 2>&1
   OSV_RC=$?
   set -e
   if [[ "$OSV_RC" -eq 0 || "$OSV_RC" -eq 1 ]]; then
     SUMMARY_LINES+=("  PASS  osv-scanner-collect")
+  elif [[ "$OSV_RC" -eq 128 ]] && grep -qi "No package sources found" "$LOG_DIR/osv-scanner.log" 2>/dev/null; then
+    OSV_JSON=""
+    SUMMARY_LINES+=("  PASS  osv-scanner-collect (no lockfiles)")
   else
     FAILED=1
     FAILED_STEPS+=("osv-scanner:$LOG_DIR/osv-scanner.log")

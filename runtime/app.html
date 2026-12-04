@@ -1008,8 +1008,8 @@ function renderBoard() {
         <div class="meta">
           ${t.harness ? `<span class="tag">${escapeHtml(t.harness)}</span>` : ''}
           ${t.initiated_by && t.initiated_by !== t.harness ? `<span class="tag">via ${escapeHtml(t.initiated_by)}</span>` : ''}
-          ${(t.repos || []).map(r => `<span class="tag">${escapeHtml(r)}</span>`).join('')}
-          ${t.worktree ? `<span class="tag">wt:${escapeHtml(t.worktree)}</span>` : ''}
+          ${(t.repos || []).map(r => `<span class="tag" title="${escapeHtml(r)}">${escapeHtml(r)}</span>`).join('')}
+          ${t.worktree ? `<span class="tag" title="${escapeHtml(t.worktree)}">wt:${escapeHtml(t.worktree)}</span>` : ''}
         </div>
         <div class="card-actions" onclick="event.stopPropagation()">
           <button class="btn" style="padding:4px 9px;font-size:12px" onclick="copyCmd('${t.id}')">Copy /loopcraft</button>
