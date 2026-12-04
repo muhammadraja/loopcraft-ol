@@ -15,8 +15,8 @@
   },
   "scripts": {
     "start": "node ./runtime/cli.mjs",
-    "test": "node --test tests/cli.test.mjs tests/security.test.mjs tests/harness.test.mjs tests/handoff.test.mjs && python3 -m unittest discover -s tests -p 'test_*.py' -v",
-    "test:node": "node --test tests/cli.test.mjs tests/security.test.mjs tests/harness.test.mjs tests/handoff.test.mjs",
+    "test": "node --test tests/cli.test.mjs tests/security.test.mjs tests/harness.test.mjs tests/handoff.test.mjs tests/mcp.test.mjs && python3 -m unittest discover -s tests -p 'test_*.py' -v",
+    "test:node": "node --test tests/cli.test.mjs tests/security.test.mjs tests/harness.test.mjs tests/handoff.test.mjs tests/mcp.test.mjs",
     "test:security": "node --test tests/security.test.mjs",
     "test:py": "python3 -m unittest discover -s tests -p 'test_*.py' -v",
     "test:e2e": "node ./tests/e2e.mjs",
