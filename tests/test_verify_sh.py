@@ -202,6 +202,28 @@ class TestVerifySh(unittest.TestCase):
             self.assertNotEqual(res.returncode, 0)
             self.assertIn("FAIL  git-secret-hygiene", res.stdout)
 
+    def test_osv_scanner_no_package_sources_exit_128_is_non_fatal(self):
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            args_log = tmp / "calls.log"
+            bin_dir = _setup_stub_bin(tmp, args_log)
+            _write_exe(
+                bin_dir / "osv-scanner",
+                """#!/usr/bin/env python3
+import sys
+if "--help" in sys.argv:
+    print("  --x-exclude string   exclude directory paths during scanning")
+    sys.exit(0)
+sys.stderr.write("No package sources found, --help for usage information.\\n")
+sys.exit(128)
+""",
+            )
+            repo = _init_repo(tmp)
+
+            res = _run_verify(repo, bin_dir)
+            self.assertEqual(res.returncode, 0, res.stdout + "\n" + res.stderr)
+            self.assertIn("PASS  osv-scanner-collect (no lockfiles)", res.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()

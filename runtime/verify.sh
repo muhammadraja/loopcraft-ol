@@ -189,6 +189,9 @@ if command -v osv-scanner >/dev/null 2>&1; then
   set -e
   if [[ "$OSV_RC" -eq 0 || "$OSV_RC" -eq 1 ]]; then
     SUMMARY_LINES+=("  PASS  osv-scanner-collect")
+  elif [[ "$OSV_RC" -eq 128 ]] && grep -qi "No package sources found" "$LOG_DIR/osv-scanner.log" 2>/dev/null; then
+    OSV_JSON=""
+    SUMMARY_LINES+=("  PASS  osv-scanner-collect (no lockfiles)")
   else
     FAILED=1
     FAILED_STEPS+=("osv-scanner:$LOG_DIR/osv-scanner.log")
