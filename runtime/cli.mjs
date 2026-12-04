@@ -85,8 +85,13 @@ import {
   detectInitiatingHarness,
   probeEnvironment,
   saveHarnessProfile,
+  generateHandoffSnapshot,
+  loadLatestHandoff,
+  renderHandoffMarkdown,
+  buildHandoffResumePrompt,
   HARNESS_META
 } from "./store.mjs";
+import { runHeadlessHarness } from "./harness_runner.mjs";
 import {
   BUNDLED_SKILLS,
   getShimFiles,
@@ -530,6 +535,7 @@ function cmdContext(args) {
     ? routeSkills(flags.intent || "", flags.files ? String(flags.files).split(",") : [])
     : null;
   const pendingSuggestions = listSessions({ enclave: ws.enclave }).filter(s => s.suggest_ticket && !s.ticket_id);
+  const latestHandoff = loadLatestHandoff(ws.enclave === "unbound" ? "default" : ws.enclave);
 
   const overrideTag = ws.profile_source === ".loop/config.json" ? " [via .loop/config.json]" : "";
   const payload = {
@@ -545,6 +551,14 @@ function cmdContext(args) {
     tickets_open: activeTickets.length,
     tickets_in_progress: activeTickets.filter(t => t.stage === "active").map(t => `${t.id}:${t.title}`).slice(0, 3),
     pending_ticket_suggestions: pendingSuggestions.length,
+    latest_handoff: latestHandoff
+      ? {
+        created_at: latestHandoff.created_at,
+        source_harness: latestHandoff.source_harness,
+        blockers: latestHandoff.blockers || [],
+        handoff_md_path: latestHandoff.handoff_md_path
+      }
+      : null,
     topology: topo,
     commit_scopes: ws.commit_conventions.known_scopes || [],
     ai_coauthor: ws.commit_conventions.ai_coauthor || "omit",
@@ -575,6 +589,10 @@ function cmdContext(args) {
   console.log(`Security : ${payload.security_ready} OSS (${secReady.join(",") || "none"}${secMissing.length ? ` | missing: ${secMissing.join(",")}` : ""})`);
   console.log(`Tokens   : Graphify=${payload.token_tools.graphify ? "on" : "off"} · RTK=${payload.token_tools.rtk ? "on" : "off"} · Subagents=${payload.subagents}`);
   console.log(`Ledger   : ${ledgerSummary}`);
+  if (latestHandoff) {
+    const blkCount = (latestHandoff.blockers || []).length;
+    console.log(`Handoff  : ${latestHandoff.created_at} from ${latestHandoff.source_harness} (${blkCount} blocker${blkCount === 1 ? "" : "s"}) -> ${latestHandoff.handoff_md_path}`);
+  }
   if (pendingSuggestions.length > 0) {
     console.log(`Sensing  : ${pendingSuggestions.length} untracked coding session(s) — promote via 'loopcraft sessions' or http://127.0.0.1:4318`);
   }
@@ -1098,6 +1116,93 @@ async function checkTcp(host, port, timeoutMs) {
   });
 }
 
+function collectMultiFlag(args, name) {
+  const values = [];
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] === `--${name}` && i + 1 < args.length && !args[i + 1].startsWith("--")) {
+      values.push(args[i + 1]);
+      i++;
+    } else if (args[i].startsWith(`--${name}=`)) {
+      values.push(args[i].slice(name.length + 3));
+    }
+  }
+  return values;
+}
+
+function cmdHandoff(args) {
+  const sub = (args[0] && !args[0].startsWith("--")) ? args[0] : "show";
+  const restArgs = (args[0] && !args[0].startsWith("--")) ? args.slice(1) : args;
+  const { flags } = parseFlags(restArgs);
+  const targetDir = flags.path ? canonicalPath(flags.path) : process.cwd();
+  const ws = flags.enclave ? resolveEnclaveWorkspace(flags.enclave, targetDir) : resolveWorkspace(targetDir);
+  const enclave = String(flags.enclave || (ws.enclave !== "unbound" ? ws.enclave : "default"));
+
+  if (sub === "create") {
+    const blockers = collectMultiFlag(restArgs, "blocker");
+    const nextSteps = collectMultiFlag(restArgs, "next");
+    const exportFlag = flags.export === true
+      ? (flags.ticket ? String(flags.ticket).toLowerCase() : enclave)
+      : (typeof flags.export === "string" ? flags.export : "");
+    const snap = generateHandoffSnapshot({
+      enclave,
+      ticketId: flags.ticket || "",
+      repoDir: flags.path ? targetDir : (ws.workspace_path || targetDir),
+      sourceHarness: flags.harness || detectInitiatingHarness(process.env, process.argv, "cli"),
+      note: typeof flags.note === "string" ? flags.note : "",
+      blockers,
+      nextSteps,
+      exportSlug: exportFlag
+    });
+    if (flags.json) return console.log(JSON.stringify(snap, null, 2));
+    console.log(`✅ Created Session CV Handoff for '${snap.enclave}'`);
+    console.log(`   JSON : ${snap.handoff_json_path}`);
+    console.log(`   MD   : ${snap.handoff_md_path}`);
+    if (snap.export_path) console.log(`   Export: ${snap.export_path}`);
+    console.log(`\n${snap.resume_prompt}`);
+    return;
+  }
+
+  const latest = loadLatestHandoff(enclave);
+  if (!latest) {
+    if (flags.json) return console.log(JSON.stringify({ ok: false, enclave, error: "No handoff recorded yet." }, null, 2));
+    console.error(`No handoff recorded yet for enclave '${enclave}'. Run 'loopcraft handoff create --enclave ${enclave}'.`);
+    process.exit(1);
+  }
+
+  if (sub === "show") {
+    if (flags.json) return console.log(JSON.stringify(latest, null, 2));
+    console.log(latest.markdown);
+    return;
+  }
+
+  if (sub === "resume") {
+    const target = typeof flags.target === "string" ? flags.target : "";
+    const prompt = buildHandoffResumePrompt(latest, target);
+    if (flags.run) {
+      if (!target) {
+        console.error("--run requires --target <claude|gemini|codex>");
+        process.exit(1);
+      }
+      const res = runHeadlessHarness(target, prompt, { cwd: latest.repo_dir || targetDir });
+      if (flags.json) return console.log(JSON.stringify({ ...res, enclave, prompt }, null, 2));
+      if (!res.ok) {
+        console.error(res.remediation || res.stderr || "Headless handoff delegation failed.");
+        process.exit(res.exit_code || 1);
+      }
+      console.log(res.stdout);
+      return;
+    }
+    if (flags.json) {
+      return console.log(JSON.stringify({ ok: true, enclave, target: target || null, prompt, handoff_md_path: latest.handoff_md_path }, null, 2));
+    }
+    console.log(target ? renderHandoffMarkdown(latest, target) : prompt);
+    return;
+  }
+
+  console.error(`Unknown handoff subcommand '${sub}'. Use: create | show | resume`);
+  process.exit(1);
+}
+
 async function cmdPreflight(args) {
   const enclave = args[0];
   if (!enclave || enclave === "unbound") {
@@ -1354,6 +1459,9 @@ if (!command) {
     case "telemetry":
       cmdTelemetry(rest);
       break;
+    case "handoff":
+      cmdHandoff(rest);
+      break;
     case "doctor":
       cmdDoctor();
       break;
@@ -1371,6 +1479,7 @@ Usage:
   loopcraft intake "<prompt>"    Smart Intake: parse natural language and auto-route a ticket
   loopcraft sessions [--promote <id>] List local session feed or promote an untracked session to a ticket
   loopcraft telemetry <summary|log> View or record token, spend & savings telemetry across harnesses
+  loopcraft handoff <create|show|resume> Generate, view, or delegate a secret-free Session CV handoff packet
   loopcraft worktree <ticket-id> Create isolated git worktree, copy .env, bind ticket & start active
   loopcraft brain distill        Distill resolved pivots/reviews into enclave decisions.md
   loopcraft update [--check]     Check GitHub/npm for updates & apply safely

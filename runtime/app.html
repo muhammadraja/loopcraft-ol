@@ -396,6 +396,23 @@
           <h3 style="margin:0">Completion &amp; Enclave History (history.jsonl)</h3>
           <div id="brain-history" class="mc-feed-list" style="max-height:220px"></div>
         </div>
+        <div id="brain-handoff-card" class="dark-window brain-obsidian">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+            <div>
+              <h3 style="margin:0">Session CV Handoff (Cross-Harness Continuity)</h3>
+              <div class="muted" style="font-size:12px">Portable, secret-scrubbed snapshot of <code>decisions.md</code>, open tickets, git state &amp; blockers.</div>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <button id="generate-handoff-btn" class="btn" type="button" onclick="generateBrainHandoff()">Generate Handoff</button>
+              <button id="copy-handoff-btn" class="btn primary" type="button" onclick="copyBrainHandoff()">Copy Resume Prompt</button>
+            </div>
+          </div>
+          <div class="grid-2" style="margin-top:4px">
+            <div class="field" style="margin-bottom:0"><label>Active Blocker (optional)</label><input id="handoff-blocker" placeholder="e.g., Waiting on staging DB secret" /></div>
+            <div class="field" style="margin-bottom:0"><label>Next Step (optional)</label><input id="handoff-next" placeholder="e.g., Run make test and open PR" /></div>
+          </div>
+          <pre id="brain-handoff-preview" class="mono" style="margin:0;padding:10px;border-radius:10px;background:rgba(0,0,0,.28);border:1px solid rgba(255,255,255,.1);color:#D9E2F1;font-size:12px;max-height:240px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere"></pre>
+        </div>
       </div>
     </section>
   </main>
@@ -1579,6 +1596,49 @@ function renderBrain() {
         </div>
       `).join('')
       : '<div class="muted">No completion or intake history recorded for this enclave yet.</div>';
+  }
+  const handoffPre = document.getElementById('brain-handoff-preview');
+  if (handoffPre) {
+    handoffPre.textContent = b.handoff?.markdown || 'No Session CV handoff generated yet for this enclave. Click "Generate Handoff" to create one.';
+  }
+}
+async function generateBrainHandoff() {
+  const btn = document.getElementById('generate-handoff-btn');
+  if (btn) btn.disabled = true;
+  try {
+    const blocker = (document.getElementById('handoff-blocker')?.value || '').trim();
+    const next = (document.getElementById('handoff-next')?.value || '').trim();
+    const res = await api('/api/handoff', {
+      method: 'POST',
+      body: JSON.stringify({
+        enclave: CURRENT_ENCLAVE,
+        blocker,
+        next
+      })
+    });
+    if (STATE && STATE.brain) STATE.brain.handoff = res.handoff;
+    const handoffPre = document.getElementById('brain-handoff-preview');
+    if (handoffPre) handoffPre.textContent = res.handoff?.markdown || '';
+    toast('Session CV Handoff generated (secrets redacted)');
+  } catch (e) {
+    toast(e.message);
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+async function copyBrainHandoff() {
+  let handoff = STATE?.brain?.handoff;
+  if (!handoff) {
+    await generateBrainHandoff();
+    handoff = STATE?.brain?.handoff;
+  }
+  const prompt = handoff?.resume_prompt || handoff?.markdown || '';
+  if (!prompt) return toast('No handoff prompt available');
+  try {
+    await navigator.clipboard.writeText(prompt);
+    toast('Copied redacted resume prompt');
+  } catch {
+    toast('Resume prompt ready in preview');
   }
 }
 async function saveBrain() {
