@@ -92,6 +92,7 @@ import {
   HARNESS_META
 } from "./store.mjs";
 import { runHeadlessHarness } from "./harness_runner.mjs";
+import { renderMcpClientConfig, startMcpStdioServer } from "./mcp_server.mjs";
 import {
   BUNDLED_SKILLS,
   getShimFiles,
@@ -1203,6 +1204,28 @@ function cmdHandoff(args) {
   process.exit(1);
 }
 
+async function cmdMcp(args) {
+  const sub = (args[0] && !args[0].startsWith("--")) ? args[0] : "serve";
+  const restArgs = (args[0] && !args[0].startsWith("--")) ? args.slice(1) : args;
+  const { flags } = parseFlags(restArgs);
+  if (flags.help || sub === "help") {
+    console.log(`LoopCraft OL — MCP Server & Client Snippets
+Usage:
+  loopcraft mcp                                 Start zero-dependency stdio JSON-RPC MCP server
+  loopcraft mcp config [--client claude|gemini|codex|antigravity]  Print zero-secret MCP client config`);
+    return;
+  }
+  if (sub === "config") {
+    console.log(renderMcpClientConfig(typeof flags.client === "string" ? flags.client : "all"));
+    return;
+  }
+  if (sub !== "serve") {
+    console.error(`Unknown mcp subcommand '${sub}'. Use: loopcraft mcp | loopcraft mcp config`);
+    process.exit(1);
+  }
+  await startMcpStdioServer({ cwd: process.cwd() });
+}
+
 async function cmdPreflight(args) {
   const enclave = args[0];
   if (!enclave || enclave === "unbound") {
@@ -1462,6 +1485,9 @@ if (!command) {
     case "handoff":
       cmdHandoff(rest);
       break;
+    case "mcp":
+      await cmdMcp(rest);
+      break;
     case "doctor":
       cmdDoctor();
       break;
@@ -1480,6 +1506,7 @@ Usage:
   loopcraft sessions [--promote <id>] List local session feed or promote an untracked session to a ticket
   loopcraft telemetry <summary|log> View or record token, spend & savings telemetry across harnesses
   loopcraft handoff <create|show|resume> Generate, view, or delegate a secret-free Session CV handoff packet
+  loopcraft mcp [config]         Start zero-dependency stdio MCP server or print client MCP snippets
   loopcraft worktree <ticket-id> Create isolated git worktree, copy .env, bind ticket & start active
   loopcraft brain distill        Distill resolved pivots/reviews into enclave decisions.md
   loopcraft update [--check]     Check GitHub/npm for updates & apply safely
