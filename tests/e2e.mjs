@@ -363,8 +363,15 @@ async function main() {
     await page.waitForFunction(() => (document.getElementById("brain-decisions")?.value || "").includes("Always validate webhook HMAC signatures"));
     const brainHistoryText = await page.locator("#brain-history").innerText();
     assert.ok(brainHistoryText.includes(promotedTicketId) && brainHistoryText.includes("ticket_completed"));
+    await page.locator("#handoff-blocker").fill("Waiting on staging webhook review");
+    await page.locator("#handoff-next").fill("Switch to Gemini CLI and verify");
+    await page.locator("#generate-handoff-btn").click();
+    await page.waitForFunction(() => {
+      const txt = document.getElementById("brain-handoff-preview")?.textContent || "";
+      return txt.includes("LoopCraft Session CV Handoff") && txt.includes("Waiting on staging webhook review");
+    });
     assertZeroErrors("Journey 4 (Kanban Lifecycle, Proof & Distillation)");
-    results.push("PASS | Journey 4: Kanban Lifecycle -> Proof Viewer -> decisions.md & history.jsonl");
+    results.push("PASS | Journey 4: Kanban Lifecycle -> Proof Viewer -> decisions.md, history.jsonl & Session CV Handoff");
 
     // ── Journey 5: AI Role Builder UI (Generate, Preview Skills, Save & Switch)
     await page.locator('.folder-nav [data-view="onboarding"]').click();

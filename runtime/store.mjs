@@ -1609,6 +1609,245 @@ export function distillEnclaveBrain({ enclave = "default", ticketId = "", repoDi
   };
 }
 
+// ── Cross-Harness Session CV Handoff & Secret Redaction ─────────────────────
+const SECRET_KEY_ASSIGN_RE = /\b([A-Za-z0-9_]*(?:api[_-]?key|secret|token|password|passwd|private[_-]?key|auth[_-]?token|client[_-]?secret|webhook[_-]?secret)[A-Za-z0-9_]*)\s*([=:])\s*(["']?)([^\s"'\r\n]+)\3/gi;
+const PEM_BLOCK_RE = /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----/g;
+const BEARER_RE = /(\bBearer\s+)[A-Za-z0-9._~+/=-]{8,}/gi;
+const KNOWN_TOKEN_RE = /\b(?:(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{10,}|whsec_[A-Za-z0-9]{10,}|sk-(?:ant|proj)-[A-Za-z0-9_-]{8,}|sk-[A-Za-z0-9_-]{20,}|AIza[0-9A-Za-z_-]{16,}|gh[pousr]_[A-Za-z0-9_]{16,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[0-9A-Z]{16}|xox[baprs]-[A-Za-z0-9-]{8,})\b/g;
+
+export function redactSecrets(input) {
+  if (input === null || input === undefined) return "";
+  return String(input)
+    .replace(PEM_BLOCK_RE, "[REDACTED_PRIVATE_KEY]")
+    .replace(BEARER_RE, "$1[REDACTED]")
+    .replace(KNOWN_TOKEN_RE, "[REDACTED]")
+    .replace(SECRET_KEY_ASSIGN_RE, "$1$2[REDACTED]");
+}
+
+function collectGitHandoffState(repoDir) {
+  const baseRepo = canonicalPath(repoDir || process.cwd());
+  const runGit = (args) => {
+    const res = spawnSync("git", args, { cwd: baseRepo, encoding: "utf8", shell: false, timeout: 4000 });
+    return res.status === 0 ? String(res.stdout || "").trim() : "";
+  };
+  if (runGit(["rev-parse", "--is-inside-work-tree"]) !== "true") {
+    return { repo_dir: baseRepo, in_git_repo: false, branch: "", head_sha: "", status_lines: [], diff_stat: "", recent_commits: [] };
+  }
+  const branch = runGit(["rev-parse", "--abbrev-ref", "HEAD"]);
+  const headSha = runGit(["rev-parse", "--short", "HEAD"]);
+  const rawStatus = runGit(["status", "--short"]);
+  const statusLines = rawStatus
+    ? rawStatus.split(/\r?\n/).filter(Boolean).slice(0, 25).map(l => redactSecrets(l))
+    : [];
+  const diffStat = redactSecrets(runGit(["diff", "--stat", "HEAD"]));
+  const rawLog = runGit(["log", "-n", "5", "--oneline"]);
+  const recentCommits = rawLog
+    ? rawLog.split(/\r?\n/).filter(Boolean).slice(0, 5).map(l => redactSecrets(l))
+    : [];
+  return {
+    repo_dir: baseRepo,
+    in_git_repo: true,
+    branch: redactSecrets(branch),
+    head_sha: redactSecrets(headSha),
+    status_lines: statusLines,
+    diff_stat: diffStat,
+    recent_commits: recentCommits
+  };
+}
+
+export function buildHandoffResumePrompt(snapshot, targetHarness = "") {
+  const target = normalizeHarness(targetHarness, { fallback: "" });
+  const targetLabel = target && HARNESS_META[target] ? HARNESS_META[target].label : "next harness";
+  const ticketLine = (snapshot.open_tickets || []).length
+    ? snapshot.open_tickets.slice(0, 5).map(t => `${t.id} [${t.stage}] ${t.title}`).join("; ")
+    : "none";
+  const decisionsLine = (snapshot.decisions || []).length
+    ? snapshot.decisions.slice(0, 5).join(" | ")
+    : "none";
+  const blockersLine = (snapshot.blockers || []).length
+    ? snapshot.blockers.join("; ")
+    : "none";
+  const nextLine = (snapshot.next_steps || []).length
+    ? snapshot.next_steps.join("; ")
+    : "Review active ticket and run loopcraft context";
+  const gitBranch = snapshot.git?.in_git_repo
+    ? `${snapshot.git.branch}@${snapshot.git.head_sha} (${(snapshot.git.status_lines || []).length} dirty paths)`
+    : snapshot.repo_dir;
+
+  return redactSecrets([
+    `Resume LoopCraft enclave '${snapshot.enclave}' in ${targetLabel} (handed off from ${snapshot.source_harness_label || snapshot.source_harness}).`,
+    `Repo / Git: ${gitBranch}`,
+    `Open Tickets: ${ticketLine}`,
+    `Recent Decisions: ${decisionsLine}`,
+    `Active Blockers: ${blockersLine}`,
+    `Next Steps: ${nextLine}`,
+    snapshot.note ? `Notes: ${snapshot.note}` : "",
+    `Start by reading ~/.loopcraft/user/enclaves/${snapshot.enclave}/handoff.md and decisions.md.`
+  ].filter(Boolean).join("\n"));
+}
+
+export function renderHandoffMarkdown(snapshot, targetHarness = "") {
+  const git = snapshot.git || {};
+  const tickets = snapshot.open_tickets || [];
+  const decisions = snapshot.decisions || [];
+  const sessions = snapshot.recent_sessions || [];
+  const blockers = snapshot.blockers || [];
+  const nextSteps = snapshot.next_steps || [];
+  const resumePrompt = buildHandoffResumePrompt(snapshot, targetHarness);
+
+  const lines = [
+    `# LoopCraft Session CV Handoff — Enclave: ${snapshot.enclave}`,
+    `- **Generated At:** ${snapshot.created_at}`,
+    `- **Source Harness:** ${snapshot.source_harness_label || snapshot.source_harness}`,
+    `- **Repo:** ${snapshot.repo_dir}`,
+    git.in_git_repo ? `- **Git:** \`${git.branch}\` @ \`${git.head_sha}\`` : `- **Git:** not a git repository`,
+    "",
+    "## Active & Open Tickets",
+    ...(tickets.length
+      ? tickets.map(t => `- **${t.id}** [${t.column} / ${t.stage}${t.priority ? ` · ${t.priority}` : ""}] ${t.title}${t.proof_slug ? ` (proof: ${t.proof_slug})` : ""}`)
+      : ["- None"]),
+    "",
+    "## Architectural Decisions (decisions.md)",
+    ...(decisions.length ? decisions.map(d => `- ${d}`) : ["- None recorded yet"]),
+    "",
+    "## Git Workspace & Recent Commits",
+    ...(git.status_lines?.length ? ["**Working Tree:**", ...git.status_lines.map(l => `- \`${l}\``)] : ["**Working Tree:** clean"]),
+    ...(git.diff_stat ? ["", "**Diff Stat:**", "```", git.diff_stat, "```"] : []),
+    ...(git.recent_commits?.length ? ["", "**Recent Commits:**", ...git.recent_commits.map(c => `- \`${c}\``)] : []),
+    "",
+    "## Recent Session CV",
+    ...(sessions.length
+      ? sessions.map(s => `- [${s.status}] ${s.harness_label || s.harness}: ${s.summary}${(s.touched_files || []).length ? ` (${s.touched_files.slice(0, 4).join(", ")})` : ""}`)
+      : ["- No recent sessions recorded"]),
+    "",
+    "## Active Blockers & Next Steps",
+    ...(blockers.length ? blockers.map(b => `- **Blocker:** ${b}`) : ["- **Blockers:** None"]),
+    ...(nextSteps.length ? nextSteps.map(n => `- **Next:** ${n}`) : []),
+    ...(snapshot.note ? [`- **Note:** ${snapshot.note}`] : []),
+    "",
+    "## Portable Resume Prompt",
+    "```text",
+    resumePrompt,
+    "```",
+    ""
+  ];
+  return redactSecrets(lines.join("\n"));
+}
+
+export function loadLatestHandoff(enclave = "default") {
+  const enc = assertSafePathSegment(enclave && enclave !== "unbound" ? enclave : "default", "enclave name");
+  const dir = getEnclaveDir(enc);
+  const jsonPath = path.join(dir, "handoff.json");
+  const mdPath = path.join(dir, "handoff.md");
+  const snapshot = readJsonSafe(jsonPath, null);
+  if (!snapshot || typeof snapshot !== "object") return null;
+  const markdown = fs.existsSync(mdPath) ? redactSecrets(fs.readFileSync(mdPath, "utf8")) : renderHandoffMarkdown(snapshot);
+  return {
+    ...snapshot,
+    handoff_json_path: jsonPath,
+    handoff_md_path: mdPath,
+    markdown
+  };
+}
+
+export function generateHandoffSnapshot({
+  enclave = "default",
+  ticketId = "",
+  repoDir = process.cwd(),
+  sourceHarness = "",
+  note = "",
+  blockers = [],
+  nextSteps = [],
+  exportSlug = ""
+} = {}) {
+  const enc = assertSafePathSegment(enclave && enclave !== "unbound" ? enclave : "default", "enclave name");
+  const encDir = ensureEnclaveScaffold(enc);
+  const ws = resolveEnclaveWorkspace(enc, repoDir);
+  const baseRepo = canonicalPath(repoDir || ws.workspace_path || process.cwd());
+  const detectedHarness = normalizeHarness(sourceHarness, { fallback: "" }) || detectInitiatingHarness(process.env, process.argv, "cli");
+  const harnessId = HARNESS_META[detectedHarness] ? detectedHarness : "cli";
+
+  const decPath = path.join(encDir, "decisions.md");
+  const decRaw = fs.existsSync(decPath) ? redactSecrets(fs.readFileSync(decPath, "utf8")) : "";
+  const decisions = decRaw
+    .split(/\r?\n/)
+    .filter(l => /^##\s+/.test(l))
+    .map(l => redactSecrets(l.replace(/^##\s+/, "").trim()))
+    .slice(-8);
+
+  const stageOrder = { active: 0, gate: 1, ready: 2, backlog: 3 };
+  const openTickets = listTickets(enc)
+    .filter(t => t.stage !== "done" || (ticketId && t.id === ticketId.toUpperCase()))
+    .sort((a, b) => (stageOrder[a.stage] ?? 9) - (stageOrder[b.stage] ?? 9))
+    .slice(0, 12)
+    .map(t => ({
+      id: t.id,
+      title: redactSecrets(t.title),
+      column: t.column,
+      stage: t.stage,
+      priority: t.priority,
+      worktree: redactSecrets(t.worktree || ""),
+      proof_slug: redactSecrets(t.proof_slug || "")
+    }));
+
+  const recentSessions = listSessions({ enclave: enc, limit: 5 }).map(s => ({
+    id: s.id,
+    harness: s.harness,
+    harness_label: s.harness_label || getHarnessMeta(s.harness).label,
+    status: s.status,
+    summary: redactSecrets(s.summary || ""),
+    touched_files: (s.touched_files || []).slice(0, 6).map(f => redactSecrets(f)),
+    last_event_at: s.last_event_at || s.started_at
+  }));
+
+  const cleanList = (arr) => (Array.isArray(arr) ? arr : [arr])
+    .map(v => redactSecrets(String(v || "").trim()))
+    .filter(Boolean);
+
+  const gitState = collectGitHandoffState(baseRepo);
+  const snapshot = {
+    version: getOsVersion(),
+    enclave: enc,
+    created_at: new Date().toISOString(),
+    source_harness: harnessId,
+    source_harness_label: getHarnessMeta(harnessId).label,
+    repo_dir: baseRepo,
+    focus_ticket: ticketId ? String(ticketId).trim().toUpperCase() : null,
+    git: gitState,
+    open_tickets: openTickets,
+    decisions,
+    recent_sessions: recentSessions,
+    blockers: cleanList(blockers),
+    next_steps: cleanList(nextSteps),
+    note: redactSecrets(String(note || "").trim())
+  };
+
+  snapshot.resume_prompt = buildHandoffResumePrompt(snapshot);
+  const markdown = renderHandoffMarkdown(snapshot);
+
+  const jsonPath = path.join(encDir, "handoff.json");
+  const mdPath = path.join(encDir, "handoff.md");
+  writeJson(jsonPath, snapshot);
+  fs.writeFileSync(mdPath, markdown, "utf8");
+
+  let exportPath = null;
+  if (exportSlug) {
+    const safeSlug = assertSafePathSegment(String(exportSlug).trim(), "export slug");
+    const artifactsDir = path.join(baseRepo, ".loop", "artifacts");
+    ensureDir(artifactsDir);
+    exportPath = path.join(artifactsDir, `handoff-${safeSlug}.md`);
+    fs.writeFileSync(exportPath, markdown, "utf8");
+  }
+
+  return {
+    ...snapshot,
+    handoff_json_path: jsonPath,
+    handoff_md_path: mdPath,
+    export_path: exportPath,
+    markdown
+  };
+}
+
 // ── Self-Updater (12h Cache + Offline-Safe Probe + Dual-Mode Upgrade) ───────
 export function isNewerVersion(latest, current) {
   const parse = v => String(v || "0").replace(/^v/i, "").split(/[-+]/)[0].split(".").map(n => Number(n) || 0);

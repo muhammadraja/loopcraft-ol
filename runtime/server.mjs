@@ -26,6 +26,8 @@ import {
   installSkillSafely,
   probeEnvironment,
   distillEnclaveBrain,
+  generateHandoffSnapshot,
+  loadLatestHandoff,
   checkForUpdates,
   applyUpdate,
   canonicalPath,
@@ -558,7 +560,8 @@ export function createControlPlaneServer({ defaultCwd = process.cwd(), browseFol
           decisions: fs.existsSync(path.join(encDir, "decisions.md")) ? fs.readFileSync(path.join(encDir, "decisions.md"), "utf8") : "",
           glossary: fs.existsSync(path.join(encDir, "glossary.md")) ? fs.readFileSync(path.join(encDir, "glossary.md"), "utf8") : "",
           conventions: fs.existsSync(path.join(encDir, "conventions.md")) ? fs.readFileSync(path.join(encDir, "conventions.md"), "utf8") : "",
-          history: listEnclaveHistory(activeEnclave, 15)
+          history: listEnclaveHistory(activeEnclave, 15),
+          handoff: loadLatestHandoff(activeEnclave)
         };
 
         return sendJson(res, 200, {
@@ -763,6 +766,31 @@ export function createControlPlaneServer({ defaultCwd = process.cwd(), browseFol
           const del = deleteTicket(enc, id);
           broadcastSse("state-changed", { source: "ticket", enclave: enc, id, ts: Date.now() });
           return sendJson(res, 200, { ok: true, ...del });
+        }
+      }
+
+      if (pathname === "/api/handoff") {
+        if (req.method === "GET") {
+          const enc = assertSafePathSegment(url.searchParams.get("enclave") || "default", "enclave name");
+          const handoff = loadLatestHandoff(enc);
+          return sendJson(res, 200, { ok: true, enclave: enc, handoff });
+        }
+        if (req.method === "POST") {
+          const body = await readBody(req);
+          const enc = assertSafePathSegment(body.enclave || "default", "enclave name");
+          const wsEnc = resolveEnclaveWorkspace(enc, defaultCwd);
+          const handoff = generateHandoffSnapshot({
+            enclave: enc,
+            ticketId: body.ticket_id || "",
+            repoDir: body.repo_dir || wsEnc.workspace_path || defaultCwd,
+            sourceHarness: body.source_harness || "ui",
+            note: body.note || "",
+            blockers: Array.isArray(body.blockers) ? body.blockers : (body.blocker ? [body.blocker] : []),
+            nextSteps: Array.isArray(body.next_steps) ? body.next_steps : (body.next ? [body.next] : []),
+            exportSlug: body.export_slug || ""
+          });
+          broadcastSse("state-changed", { source: "handoff", enclave: enc, ts: Date.now() });
+          return sendJson(res, 201, { ok: true, enclave: enc, handoff });
         }
       }
 
