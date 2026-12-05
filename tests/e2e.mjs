@@ -179,6 +179,12 @@ async function main() {
     await page.goto(`${BASE_URL}/`, { waitUntil: "networkidle" });
     await page.locator("#inst-step-1").waitFor({ state: "visible" });
     await page.locator("#probe-results .probe-card").first().waitFor({ state: "visible" });
+    const instMascotOk = await page.evaluate(() => {
+      const img = document.querySelector("#inst-step-1 img.brand-mascot");
+      const noOverflow = document.documentElement.scrollWidth <= window.innerWidth + 1;
+      return Boolean(img && img.complete && img.naturalWidth > 0 && noOverflow);
+    });
+    assert.equal(instMascotOk, true, "Installer mascot SVG must load cleanly with zero horizontal overflow");
     const probeText = await page.locator("#probe-results").innerText();
     assert.match(probeText, /Delegated CLI auth/i);
     assert.match(probeText, /0 stored keys/i);
@@ -237,6 +243,11 @@ async function main() {
     assert.equal(await page.locator(".brand-tab").count(), 1, "Sloped brand folder tab must exist");
     assert.equal(await page.locator(".folder-nav").count(), 1, "Single top folder nav must exist");
     assert.equal(await page.locator("#view-board.view.active").count(), 0, "Board must not be active by default");
+    const appMascotOk = await page.evaluate(() => {
+      const img = document.querySelector(".lc-footer img.brand-mascot");
+      return Boolean(img && img.complete && img.naturalWidth > 0);
+    });
+    assert.equal(appMascotOk, true, "Control Plane footer mascot SVG must load cleanly");
 
     const tokensText = await page.locator("#mc-card-tokens").innerText();
     assert.match(tokensText, /\$0\.00/, "Est. Spend / Savings must render with $ currency prefix");

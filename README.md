@@ -1,8 +1,9 @@
 <div align="center">
+  <img src="./docs/media/mascot.svg" alt="LoopCraft Mascot" width="52" height="52" />
   <img src="./docs/media/logo-wordmark.svg" alt="LoopCraft Orchestration Layer" width="320" />
   <p><strong>Local-First Orchestration &amp; Governance Layer for AI Coding Workflows.</strong></p>
   <p>
-    <code>&lt;3.1 KB</code> micro-kernel · Persona-driven 6-screen installer · Selective skill matrix · Jira-familiar Kanban &amp; Apple Liquid Glass Control Plane (<code>127.0.0.1:4318</code>) · Compiled subagents across 4 AI CLIs · Isolated git worktrees · <code>4/4</code> local OSS security scanners · Offline HTML Proof Bundles
+    Zero runtime dependencies · <code>&lt;3.1 KB</code> micro-kernel · Delegated local CLI auth (<code>0</code> stored keys) · Persona-driven 6-screen installer · Jira-familiar Kanban Control Plane (<code>127.0.0.1:4318</code>) · Cross-harness Session CV handoff · Zero-dep stdio MCP server · <code>4/4</code> local OSS security scanners · Offline HTML Proof Bundles
   </p>
   <p>
     <a href="#quick-start">Quick Start</a> ·
@@ -120,9 +121,11 @@ The Control Plane (`http://127.0.0.1:4318`) ships Jira's 5 familiar stages out o
 | `loopcraft context [--json]` | Emit `<350`-token boot brief (persona, governance, topology, open tickets, scanner health) |
 | `loopcraft agents build` | Compile 6 specialists (`explorer`, `cto`, `ciso`, `dev`, `simplifier`, `reviewer`) across 4 runtimes |
 | `loopcraft brain distill` | Extract resolved pivot failures and review lessons into enclave `decisions.md` |
+| `loopcraft handoff <create\|show\|resume>` | Generate, view, or delegate a secret-scrubbed Session CV handoff packet across harnesses |
+| `loopcraft mcp [config]` | Start zero-dependency stdio MCP server (`loopcraft mcp`) or print zero-secret client snippets |
 | `loopcraft hud` | Single-line terminal status bar compatible with Claude Code `statusLine` |
 | `loopcraft update [--check]` | Self-updater supporting both `npm` installs and clean `git-clone` forks |
-| `loopcraft doctor` | Audit runtimes, `4/4` OSS security scanners, token tools, and subagent wiring |
+| `loopcraft doctor` | Audit runtimes, delegated CLI paths/versions, `4/4` OSS scanners, token tools, and wiring |
 | `loopcraft uninstall [--purge]` | Cleanly remove runtime shims &amp; hooks (preserves `~/.loopcraft/user/` unless `--purge`) |
 
 * **Local Security &amp; Agent Hygiene:** The `127.0.0.1:4318` Control Plane enforces per-session `X-LoopCraft-Token` auth, strict loopback `Host`/`Origin`/`Sec-Fetch-Site` CSRF defense, canonical/symlink containment on `/proof/*` and enclave routes, and compiles Gemini CLI subagents cleanly into `~/.gemini/config/agents/`.

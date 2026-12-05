@@ -112,8 +112,9 @@ test("LoopCraft OL v6.1.0 end-to-end: persona onboarding, worktree topology, Jir
     assert.match(htmlText, /<div class="brand-sub">ORCHESTRATION LAYER<\/div>/);
     assert.match(htmlText, /#BEF264/i);
     assert.match(htmlText, /#38BDF8/i);
-    assert.match(htmlText, /Space Grotesk/);
-    assert.match(htmlText, /DM Sans/);
+    assert.match(htmlText, /SF Pro Display/);
+    assert.match(htmlText, /system-ui/);
+    assert.doesNotMatch(htmlText, /fonts\.googleapis\.com/);
     assert.match(htmlText, /https:\/\/github\.com\/muhammadraja/);
     assert.doesNotMatch(htmlText, /<header class="topbar/);
 

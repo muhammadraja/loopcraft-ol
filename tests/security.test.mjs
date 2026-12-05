@@ -202,6 +202,20 @@ test("Control Plane security hardening: per-session token auth, Host/Origin/Sec-
       headers: { "X-LoopCraft-Token": tok }
     });
     assert.equal(stateEscape.status, 400);
+
+    // 7. LOO-105: Offline mascot SVG asset & zero external Google Fonts CDN references
+    const mascotRes = await fetch(`${baseUrl}/mascot.svg`);
+    assert.equal(mascotRes.status, 200);
+    assert.match(mascotRes.headers.get("content-type") || "", /image\/svg\+xml/i);
+    const mascotSvg = await mascotRes.text();
+    assert.ok(mascotSvg.includes("<svg"));
+
+    for (const mode of ["installer", "app"]) {
+      const htmlRes = await fetch(`${baseUrl}/?mode=${mode}`);
+      assert.equal(htmlRes.status, 200);
+      const htmlText = await htmlRes.text();
+      assert.doesNotMatch(htmlText, /fonts\.googleapis\.com|fonts\.gstatic\.com/i);
+    }
   } finally {
     srv.close();
     process.env.HOME = prevHome;

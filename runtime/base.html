@@ -6,14 +6,11 @@
 <meta name="loopcraft-token" content="{{API_TOKEN}}">
 <title>LoopCraft Orchestration Layer v6.1 — Local Control Plane</title>
 <link rel="icon" type="image/svg+xml" href="/logo.svg">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400&family=JetBrains+Mono:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
 <style>
   :root {
-    --font-display: "Space Grotesk", -apple-system, BlinkMacSystemFont, sans-serif;
-    --font-sans: "DM Sans", -apple-system, BlinkMacSystemFont, sans-serif;
-    --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+    --font-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", system-ui, sans-serif;
+    --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+    --font-mono: "SF Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
 
     /* LoopCraft Dark Ambient Backdrop (Cyber Lime #BEF264 + Electric Blue #38BDF8) */
@@ -245,6 +242,15 @@
   .brand-logo {
     width: 28px; height: 28px; border-radius: 8px; display: block; flex-shrink: 0;
     transition: transform .32s var(--ease-spring);
+  }
+  .brand-mascot {
+    border-radius: 12px; display: block; flex-shrink: 0;
+    transition: transform .28s var(--ease-spring);
+  }
+  .brand-mascot:hover { transform: translateY(-2px) scale(1.04); }
+  @media (prefers-reduced-motion: reduce) {
+    .brand-mascot, .brand-logo { transition: none; }
+    .brand-mascot:hover, .brand-tab:hover .brand-logo { transform: none; }
   }
   .brand-tab:hover .brand-logo { transform: rotate(-6deg) scale(1.05); }
   .brand-copy { min-width: 0; white-space: nowrap; }

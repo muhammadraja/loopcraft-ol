@@ -91,6 +91,28 @@ const LOOPCRAFT_LOGO_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0
   <path d="M32 28.8L33.8 32L32 35.2L30.2 32Z" fill="#F8FAFC"/>
 </svg>`;
 
+const LOOPCRAFT_MASCOT_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" fill="none">
+  <defs>
+    <linearGradient id="lcm-shell" x1="8" y1="6" x2="56" y2="58" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1C202B"/>
+      <stop offset="100%" stop-color="#131720"/>
+    </linearGradient>
+    <linearGradient id="lcm-rim" x1="12" y1="10" x2="52" y2="54" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#BEF264"/>
+      <stop offset="100%" stop-color="#38BDF8"/>
+    </linearGradient>
+  </defs>
+  <rect x="3" y="3" width="58" height="58" rx="16" fill="url(#lcm-shell)" stroke="rgba(255,255,255,0.22)" stroke-width="1.5"/>
+  <line x1="32" y1="10" x2="32" y2="17" stroke="url(#lcm-rim)" stroke-width="2.4" stroke-linecap="round"/>
+  <path d="M32 6.5L35 10L32 13.5L29 10Z" fill="#BEF264"/>
+  <rect x="12" y="18" width="40" height="28" rx="10" fill="#0F172A" stroke="url(#lcm-rim)" stroke-width="2"/>
+  <path d="M25 27L20 32L25 37" stroke="#BEF264" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M39 27L44 32L39 37" stroke="#38BDF8" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M32 27.5L35.2 32L32 36.5L28.8 32Z" fill="#BEF264"/>
+  <path d="M32 29.8L33.6 32L32 34.2L30.4 32Z" fill="#F8FAFC"/>
+  <rect x="22" y="50" width="20" height="3.2" rx="1.6" fill="url(#lcm-rim)" opacity="0.85"/>
+</svg>`;
+
 const LOOPCRAFT_WORDMARK_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 280 64" width="280" height="64" fill="none">
   <defs>
     <linearGradient id="lcw-bg" x1="6" y1="4" x2="58" y2="60" gradientUnits="userSpaceOnUse">
@@ -377,6 +399,12 @@ export function createControlPlaneServer({ defaultCwd = process.cwd(), browseFol
       if (req.method === "GET" && pathname === "/logo-wordmark.svg") {
         res.writeHead(200, { "Content-Type": "image/svg+xml; charset=utf-8", "Cache-Control": "public, max-age=3600" });
         res.end(LOOPCRAFT_WORDMARK_SVG);
+        return;
+      }
+
+      if (req.method === "GET" && pathname === "/mascot.svg") {
+        res.writeHead(200, { "Content-Type": "image/svg+xml; charset=utf-8", "Cache-Control": "public, max-age=3600" });
+        res.end(LOOPCRAFT_MASCOT_SVG);
         return;
       }
 
