@@ -926,6 +926,93 @@
     .harness-grid { grid-template-columns: 1fr; }
     .wiz-progress { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
+  /* Synaptic Constellation Brain Stage & Glass Inspector (LOO-109) */
+  .brain-constellation-stage {
+    position: relative;
+    border-radius: 18px;
+    overflow: hidden;
+    min-height: 460px;
+    height: 500px;
+    background: radial-gradient(circle at 50% 45%, rgba(56, 189, 248, 0.08), rgba(11, 15, 25, 0.94) 70%);
+    border: 1px solid var(--obsidian-border);
+    box-shadow: var(--obsidian-shadow);
+    margin-bottom: 14px;
+  }
+  [data-theme="light"] .brain-constellation-stage {
+    background: radial-gradient(circle at 50% 45%, rgba(56, 189, 248, 0.14), rgba(241, 245, 251, 0.96) 72%);
+    border-color: rgba(15, 23, 42, 0.14);
+  }
+  #brain-constellation {
+    display: block;
+    width: 100%;
+    height: 100%;
+    cursor: grab;
+  }
+  #brain-constellation:active { cursor: grabbing; }
+  .brain-stage-toolbar {
+    position: absolute;
+    top: 12px;
+    left: 12px;
+    right: 12px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    pointer-events: none;
+    z-index: 3;
+  }
+  .brain-stage-toolbar > * { pointer-events: auto; }
+  .brain-legend-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 9px;
+    border-radius: 999px;
+    font-size: 11.5px;
+    font-weight: 600;
+    background: rgba(15, 23, 42, 0.72);
+    color: #E2E8F0;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    backdrop-filter: blur(10px);
+    cursor: pointer;
+  }
+  .brain-legend-pill.active {
+    border-color: var(--accent-2);
+    box-shadow: 0 0 0 1px var(--accent-2);
+  }
+  [data-theme="light"] .brain-legend-pill {
+    background: rgba(255, 255, 255, 0.86);
+    color: #0F172A;
+    border-color: rgba(15, 23, 42, 0.16);
+  }
+  .brain-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+  .brain-inspector-drawer {
+    position: absolute;
+    top: 54px;
+    right: 12px;
+    bottom: 12px;
+    width: min(340px, calc(100% - 24px));
+    border-radius: 14px;
+    padding: 14px;
+    background: rgba(15, 22, 36, 0.86);
+    color: #F1F5F9;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    backdrop-filter: blur(16px);
+    box-shadow: 0 18px 38px rgba(0, 0, 0, 0.36);
+    display: none;
+    flex-direction: column;
+    gap: 10px;
+    overflow: auto;
+    z-index: 4;
+  }
+  .brain-inspector-drawer.open { display: flex; }
+  [data-theme="light"] .brain-inspector-drawer {
+    background: rgba(255, 255, 255, 0.90);
+    color: #0F172A;
+    border-color: rgba(15, 23, 42, 0.14);
+    box-shadow: 0 16px 34px rgba(15, 23, 42, 0.14);
+  }
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
   }
@@ -970,6 +1057,7 @@ function applyResolvedTheme(mode) {
 function setThemeMode(mode) {
   localStorage.setItem('loopcraft-theme', mode);
   applyResolvedTheme(mode);
+  if (typeof window.onLoopCraftThemeChange === 'function') window.onLoopCraftThemeChange();
 }
 function cycleThemeMode() {
   const order = ['dark', 'light', 'system'];
@@ -979,7 +1067,10 @@ function cycleThemeMode() {
   toast(`Theme: ${next.charAt(0).toUpperCase() + next.slice(1)}`);
 }
 sysMedia.addEventListener('change', () => {
-  if ((localStorage.getItem('loopcraft-theme') || 'dark') === 'system') applyResolvedTheme('system');
+  if ((localStorage.getItem('loopcraft-theme') || 'dark') === 'system') {
+    applyResolvedTheme('system');
+    if (typeof window.onLoopCraftThemeChange === 'function') window.onLoopCraftThemeChange();
+  }
 });
 applyResolvedTheme(localStorage.getItem('loopcraft-theme') || 'dark');
 

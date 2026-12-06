@@ -433,9 +433,46 @@
             <div class="muted">Isolated per enclave in <code>~/.loopcraft/user/enclaves/</code> — never pollutes team repositories.</div>
           </div>
           <div class="controls">
+            <div class="studio-subtabs" role="group" aria-label="Brain View Mode">
+              <button id="brain-mode-graph" class="btn active-filter" type="button" onclick="setBrainViewMode('graph')">Graph</button>
+              <button id="brain-mode-list" class="btn" type="button" onclick="setBrainViewMode('list')">List</button>
+            </div>
+            <div class="studio-subtabs" role="group" aria-label="Brain Theme Toggle">
+              <button id="brain-theme-light" class="btn" type="button" onclick="setThemeMode('light')">Light</button>
+              <button id="brain-theme-dark" class="btn active-filter" type="button" onclick="setThemeMode('dark')">Dark</button>
+            </div>
             <button id="distill-brain-btn" class="btn" onclick="distillBrain()">Distill Lessons</button>
             <button id="save-brain-btn" class="btn primary" onclick="saveBrain()">Save Enclave Brain</button>
           </div>
+        </div>
+        <div id="brain-graph-panel" class="brain-constellation-stage">
+          <div class="brain-stage-toolbar">
+            <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+              <button class="brain-legend-pill active" data-brain-tag="" type="button" onclick="setBrainTagFilter('', this)">All Nodes</button>
+              <button class="brain-legend-pill" data-brain-tag="arch" type="button" onclick="setBrainTagFilter('arch', this)"><span class="brain-dot" style="background:#38BDF8"></span>#arch</button>
+              <button class="brain-legend-pill" data-brain-tag="design" type="button" onclick="setBrainTagFilter('design', this)"><span class="brain-dot" style="background:#BEF264"></span>#design</button>
+              <button class="brain-legend-pill" data-brain-tag="blocker" type="button" onclick="setBrainTagFilter('blocker', this)"><span class="brain-dot" style="background:#F59E0B"></span>#blocker</button>
+              <button class="brain-legend-pill" data-brain-tag="handoff" type="button" onclick="setBrainTagFilter('handoff', this)"><span class="brain-dot" style="background:#A78BFA"></span>#handoff</button>
+            </div>
+            <div style="display:flex;gap:6px;align-items:center">
+              <span id="brain-graph-stats" class="brain-legend-pill" style="cursor:default">0 nodes</span>
+              <button class="brain-legend-pill" type="button" onclick="resetBrainGraphView()">Reset View</button>
+            </div>
+          </div>
+          <canvas id="brain-constellation" aria-label="Synaptic Constellation Knowledge Graph"></canvas>
+          <aside id="brain-inspector" class="brain-inspector-drawer" aria-label="Node Inspector">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+              <span id="brain-insp-tag" class="pill accent">node</span>
+              <button class="btn ghost" type="button" style="padding:2px 8px" onclick="closeBrainInspector()" aria-label="Close Inspector">✕</button>
+            </div>
+            <h3 id="brain-insp-title" style="margin:0;font-size:15px"></h3>
+            <div id="brain-insp-meta" class="muted mono" style="font-size:11.5px"></div>
+            <pre id="brain-insp-body" class="mono" style="margin:0;padding:10px;border-radius:10px;background:rgba(0,0,0,.22);border:1px solid rgba(255,255,255,.1);font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere"></pre>
+            <div>
+              <div class="tid" style="margin-bottom:6px">LIVE BACKLINKS</div>
+              <div id="brain-insp-links" style="display:flex;flex-direction:column;gap:6px"></div>
+            </div>
+          </aside>
         </div>
         <div class="dark-window brain-obsidian" style="margin-bottom:12px">
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
@@ -780,7 +817,7 @@ function renderDashboard() {
       <div class="mc-kpi">
         <div class="mc-kpi-label">Total Tokens</div>
         <div class="mc-kpi-val">${formatNumCompact(ts.total_tokens || 0)}</div>
-        <div class="mc-kpi-sub">${formatNumCompact(ts.tokens_in || 0)} in · ${formatNumCompact(ts.tokens_out || 0)} out</div>
+        <div class="mc-kpi-sub">${formatNumCompact(ts.tokens_in || 0)} in · ${formatNumCompact(ts.tokens_out || 0)} out${ts.cache_read_tokens ? ` · ${formatNumCompact(ts.cache_read_tokens)} cache` : ''}</div>
       </div>
       <div class="mc-kpi">
         <div class="mc-kpi-label">Est. Spend</div>
@@ -846,7 +883,7 @@ function renderDashboard() {
         </div>
         <div class="harness-val">${formatNumCompact(h.total_tokens || 0)}</div>
         <div class="harness-meta">
-          <span>$${Number(h.spend_usd || 0).toFixed(2)}</span>
+          <span>$${Number(h.spend_usd || 0).toFixed(2)} (${h.billing_mode === 'subscription' ? 'sub' : 'api est'})</span>
           <span>${h.events || 0} ev · ${h.sessions || 0} sess</span>
         </div>
       </button>
@@ -1870,6 +1907,8 @@ function renderBrain() {
   if (handoffPre) {
     handoffPre.textContent = b.handoff?.markdown || 'No Session CV handoff generated yet for this enclave. Click "Generate Handoff" to create one.';
   }
+  syncBrainThemeButtons();
+  renderBrainConstellation();
 }
 async function generateBrainHandoff() {
   const btn = document.getElementById('generate-handoff-btn');
@@ -1997,4 +2036,374 @@ refreshState().then(() => {
   connectEventStream();
   checkUpdateBadge();
 });
+
+// ── Synaptic Constellation Brain Engine (LOO-109) ───────────────────────────
+let BRAIN_VIEW_MODE = 'graph';
+let BRAIN_TAG_FILTER = '';
+let BRAIN_GRAPH = { nodes: [], edges: [], cam: { x: 0, y: 0, zoom: 1 }, hoverId: null, selectedId: null, dragId: null, panStart: null, raf: 0, tick: 0 };
+
+function syncBrainThemeButtons() {
+  const active = document.documentElement.getAttribute('data-theme') || 'dark';
+  const lBtn = document.getElementById('brain-theme-light');
+  const dBtn = document.getElementById('brain-theme-dark');
+  if (lBtn) lBtn.classList.toggle('active-filter', active === 'light');
+  if (dBtn) dBtn.classList.toggle('active-filter', active !== 'light');
+}
+
+function setBrainViewMode(mode) {
+  BRAIN_VIEW_MODE = mode === 'list' ? 'list' : 'graph';
+  const panel = document.getElementById('brain-graph-panel');
+  if (panel) panel.style.display = BRAIN_VIEW_MODE === 'graph' ? 'block' : 'none';
+  document.getElementById('brain-mode-graph')?.classList.toggle('active-filter', BRAIN_VIEW_MODE === 'graph');
+  document.getElementById('brain-mode-list')?.classList.toggle('active-filter', BRAIN_VIEW_MODE === 'list');
+  if (BRAIN_VIEW_MODE === 'graph') renderBrainConstellation();
+}
+
+function setBrainTagFilter(tag, btn) {
+  BRAIN_TAG_FILTER = tag || '';
+  document.querySelectorAll('[data-brain-tag]').forEach(b => {
+    b.classList.toggle('active', (b.getAttribute('data-brain-tag') || '') === BRAIN_TAG_FILTER);
+  });
+  drawBrainConstellationFrame();
+}
+
+function resetBrainGraphView() {
+  BRAIN_GRAPH.cam = { x: 0, y: 0, zoom: 1 };
+  BRAIN_GRAPH.selectedId = null;
+  closeBrainInspector();
+  drawBrainConstellationFrame();
+}
+
+function closeBrainInspector() {
+  BRAIN_GRAPH.selectedId = null;
+  document.getElementById('brain-inspector')?.classList.remove('open');
+  drawBrainConstellationFrame();
+}
+
+function openBrainInspector(node) {
+  const drawer = document.getElementById('brain-inspector');
+  if (!drawer || !node) return;
+  BRAIN_GRAPH.selectedId = node.id;
+  document.getElementById('brain-insp-tag').textContent = `#${node.tag}`;
+  document.getElementById('brain-insp-title').textContent = node.label;
+  document.getElementById('brain-insp-meta').textContent = `${node.source}${node.line ? ':' + node.line : ''}`;
+  document.getElementById('brain-insp-body').textContent = node.body || node.label;
+
+  const neighborIds = new Set();
+  for (const e of BRAIN_GRAPH.edges) {
+    if (e.source === node.id) neighborIds.add(e.target);
+    if (e.target === node.id) neighborIds.add(e.source);
+  }
+  const linksEl = document.getElementById('brain-insp-links');
+  const neighbors = BRAIN_GRAPH.nodes.filter(n => neighborIds.has(n.id));
+  linksEl.innerHTML = neighbors.length
+    ? neighbors.map(n => `<button class="btn" type="button" style="justify-content:flex-start;text-align:left;font-size:12px" onclick="selectBrainNodeById('${escapeAttr(n.id)}')">#${escapeHtml(n.tag)} · ${escapeHtml(n.label)}</button>`).join('')
+    : '<span class="muted" style="font-size:12px">No linked neighbors yet.</span>';
+  drawer.classList.add('open');
+  drawBrainConstellationFrame();
+}
+
+function selectBrainNodeById(id) {
+  const n = BRAIN_GRAPH.nodes.find(x => x.id === id);
+  if (n) openBrainInspector(n);
+}
+
+function buildBrainGraphData() {
+  const b = STATE?.brain || {};
+  const tickets = STATE?.tickets || [];
+  const nodes = [];
+  const edges = [];
+  const addNode = (id, label, tag, source, body, radius = 8, line = 0) => {
+    if (nodes.some(n => n.id === id)) return;
+    nodes.push({ id, label: label.slice(0, 44), tag, source, body, radius, line, x: 0, y: 0, vx: 0, vy: 0 });
+  };
+  const addEdge = (source, target, tag) => {
+    if (source === target) return;
+    if (!edges.some(e => (e.source === source && e.target === target) || (e.source === target && e.target === source))) {
+      edges.push({ source, target, tag: tag || 'arch' });
+    }
+  };
+
+  addNode('hub:enclave', CURRENT_ENCLAVE || 'enclave', 'arch', 'enclave', `Enclave Brain Hub: ${CURRENT_ENCLAVE || 'default'}`, 14);
+
+  const parseDocLines = (md, fileName, defaultTag) => {
+    const lines = String(md || '').split(/\r?\n/);
+    let count = 0;
+    lines.forEach((raw, idx) => {
+      const line = raw.trim();
+      if (!line || line.startsWith('#') || line.startsWith('<!--') || count >= 12) return;
+      const tagMatch = line.match(/\[(design|arch|blocker|note)\]/i);
+      const tag = tagMatch ? tagMatch[1].toLowerCase() : defaultTag;
+      const clean = line.replace(/^[-*]\s*/, '');
+      const id = `${fileName}:${idx + 1}`;
+      addNode(id, clean, tag === 'note' ? defaultTag : tag, fileName, clean, 7, idx + 1);
+      addEdge('hub:enclave', id, tag === 'note' ? defaultTag : tag);
+      count++;
+    });
+  };
+
+  parseDocLines(b.decisions, 'decisions.md', 'arch');
+  parseDocLines(b.design, 'design.md', 'design');
+
+  if (b.handoff?.markdown) {
+    addNode('doc:handoff', 'Session CV Handoff', 'handoff', 'handoff.md', b.handoff.markdown.slice(0, 600), 10);
+    addEdge('hub:enclave', 'doc:handoff', 'handoff');
+  }
+
+  tickets.slice(0, 14).forEach(t => {
+    const id = `tk:${t.id}`;
+    const tag = t.design_signoff === 'pending' ? 'blocker' : (t.department === 'design-house' ? 'design' : 'arch');
+    addNode(id, `${t.id} ${t.title}`, tag, `ticket/${t.stage}`, `${t.id} [${t.priority}] (${t.column})\n${t.description || t.title}`, 9);
+    addEdge('hub:enclave', id, tag);
+    for (const n of nodes) {
+      if (n.id.startsWith('decisions.md:') || n.id.startsWith('design.md:')) {
+        if (n.body.includes(t.id)) addEdge(n.id, id, n.tag);
+      }
+    }
+  });
+
+  (b.history || []).slice(0, 8).forEach((h, i) => {
+    const id = `hist:${i}:${h.ticket_id || h.event}`;
+    addNode(id, `${h.event}: ${h.title || h.ticket_id || ''}`, 'handoff', 'history.jsonl', `${h.event} (${h.ts || ''})\n${h.title || ''}`, 6);
+    addEdge('doc:handoff', id, 'handoff');
+    if (h.ticket_id && nodes.some(n => n.id === `tk:${h.ticket_id}`)) {
+      addEdge(id, `tk:${h.ticket_id}`, 'handoff');
+    }
+  });
+
+  // Deterministic radial force initialization + 70 relaxation iterations
+  nodes.forEach((n, idx) => {
+    if (n.id === 'hub:enclave') { n.x = 0; n.y = 0; return; }
+    const angle = (idx / Math.max(1, nodes.length - 1)) * Math.PI * 2;
+    const ring = n.radius >= 9 ? 115 : 185;
+    n.x = Math.cos(angle) * ring;
+    n.y = Math.sin(angle) * ring;
+  });
+  const byId = Object.fromEntries(nodes.map(n => [n.id, n]));
+  for (let step = 0; step < 70; step++) {
+    for (let i = 0; i < nodes.length; i++) {
+      for (let j = i + 1; j < nodes.length; j++) {
+        const a = nodes[i], bNode = nodes[j];
+        const dx = bNode.x - a.x || 0.01, dy = bNode.y - a.y || 0.01;
+        const d2 = Math.max(90, dx * dx + dy * dy);
+        const f = 1400 / d2;
+        const dist = Math.sqrt(d2);
+        if (a.id !== 'hub:enclave') { a.vx -= (dx / dist) * f; a.vy -= (dy / dist) * f; }
+        if (bNode.id !== 'hub:enclave') { bNode.vx += (dx / dist) * f; bNode.vy += (dy / dist) * f; }
+      }
+    }
+    for (const e of edges) {
+      const a = byId[e.source], bNode = byId[e.target];
+      if (!a || !bNode) continue;
+      const dx = bNode.x - a.x, dy = bNode.y - a.y;
+      const dist = Math.sqrt(dx * dx + dy * dy) || 1;
+      const targetLen = a.id === 'hub:enclave' ? 140 : 95;
+      const pull = (dist - targetLen) * 0.04;
+      if (a.id !== 'hub:enclave') { a.vx += (dx / dist) * pull; a.vy += (dy / dist) * pull; }
+      if (bNode.id !== 'hub:enclave') { bNode.vx -= (dx / dist) * pull; bNode.vy -= (dy / dist) * pull; }
+    }
+    for (const n of nodes) {
+      if (n.id === 'hub:enclave') continue;
+      n.vx *= 0.72; n.vy *= 0.72;
+      n.x += n.vx; n.y += n.vy;
+    }
+  }
+  BRAIN_GRAPH.nodes = nodes;
+  BRAIN_GRAPH.edges = edges;
+  const stats = document.getElementById('brain-graph-stats');
+  if (stats) stats.textContent = `${nodes.length} nodes · ${edges.length} links`;
+}
+
+function getBrainTagColor(tag, isLight) {
+  if (tag === 'design') return isLight ? '#65A30D' : '#BEF264';
+  if (tag === 'blocker') return isLight ? '#D97706' : '#F59E0B';
+  if (tag === 'handoff') return isLight ? '#7C3AED' : '#A78BFA';
+  return isLight ? '#0284C7' : '#38BDF8';
+}
+
+function drawBrainConstellationFrame() {
+  const canvas = document.getElementById('brain-constellation');
+  if (!canvas || BRAIN_VIEW_MODE !== 'graph') return;
+  const rect = canvas.getBoundingClientRect();
+  if (rect.width < 10 || rect.height < 10) return;
+  const dpr = window.devicePixelRatio || 1;
+  if (canvas.width !== Math.round(rect.width * dpr) || canvas.height !== Math.round(rect.height * dpr)) {
+    canvas.width = Math.round(rect.width * dpr);
+    canvas.height = Math.round(rect.height * dpr);
+  }
+  const ctx = canvas.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, rect.width, rect.height);
+
+  const isLight = document.documentElement.getAttribute('data-theme') === 'light';
+  const focusId = BRAIN_GRAPH.hoverId || BRAIN_GRAPH.selectedId;
+  const activeNeighbors = new Set(focusId ? [focusId] : []);
+  if (focusId) {
+    for (const e of BRAIN_GRAPH.edges) {
+      if (e.source === focusId) activeNeighbors.add(e.target);
+      if (e.target === focusId) activeNeighbors.add(e.source);
+    }
+  }
+
+  const byId = Object.fromEntries(BRAIN_GRAPH.nodes.map(n => [n.id, n]));
+  const cx = rect.width / 2 + BRAIN_GRAPH.cam.x;
+  const cy = rect.height / 2 + BRAIN_GRAPH.cam.y;
+  const z = BRAIN_GRAPH.cam.zoom;
+  const toScreen = (n) => ({ x: cx + n.x * z, y: cy + n.y * z });
+  const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  // Draw curved Bezier filaments + synaptic light pulses
+  BRAIN_GRAPH.edges.forEach((e, idx) => {
+    const a = byId[e.source], b = byId[e.target];
+    if (!a || !b) return;
+    if (BRAIN_TAG_FILTER && a.tag !== BRAIN_TAG_FILTER && b.tag !== BRAIN_TAG_FILTER && e.tag !== BRAIN_TAG_FILTER) return;
+    const p1 = toScreen(a), p2 = toScreen(b);
+    const mx = (p1.x + p2.x) / 2 - (p2.y - p1.y) * 0.14;
+    const my = (p1.y + p2.y) / 2 + (p2.x - p1.x) * 0.14;
+    const highlighted = !focusId || (e.source === focusId || e.target === focusId);
+    ctx.save();
+    ctx.globalAlpha = highlighted ? (isLight ? 0.55 : 0.48) : 0.12;
+    ctx.strokeStyle = getBrainTagColor(e.tag, isLight);
+    ctx.lineWidth = highlighted ? 1.6 : 1;
+    ctx.beginPath();
+    ctx.moveTo(p1.x, p1.y);
+    ctx.quadraticCurveTo(mx, my, p2.x, p2.y);
+    ctx.stroke();
+
+    if (!reduceMotion && highlighted) {
+      const t = ((BRAIN_GRAPH.tick * 0.008 + idx * 0.19) % 1);
+      const u = 1 - t;
+      const px = u * u * p1.x + 2 * u * t * mx + t * t * p2.x;
+      const py = u * u * p1.y + 2 * u * t * my + t * t * p2.y;
+      ctx.globalAlpha = 0.9;
+      ctx.fillStyle = getBrainTagColor(e.tag, isLight);
+      ctx.beginPath();
+      ctx.arc(px, py, 2.3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  });
+
+  // Draw nodes + labels
+  for (const n of BRAIN_GRAPH.nodes) {
+    if (BRAIN_TAG_FILTER && n.id !== 'hub:enclave' && n.tag !== BRAIN_TAG_FILTER) continue;
+    const p = toScreen(n);
+    const highlighted = !focusId || activeNeighbors.has(n.id);
+    const color = getBrainTagColor(n.tag, isLight);
+    ctx.save();
+    ctx.globalAlpha = highlighted ? 1 : 0.2;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, n.radius * Math.max(0.8, Math.min(1.3, z)), 0, Math.PI * 2);
+    ctx.fillStyle = color;
+    ctx.shadowColor = color;
+    ctx.shadowBlur = n.id === focusId ? 16 : 8;
+    ctx.fill();
+    ctx.shadowBlur = 0;
+
+    if (n.id === 'hub:enclave' || n.id === focusId || n.radius >= 8) {
+      ctx.font = n.id === 'hub:enclave' ? '700 12px system-ui, sans-serif' : '500 11px system-ui, sans-serif';
+      ctx.fillStyle = isLight ? '#0F172A' : '#E2E8F0';
+      ctx.fillText(n.label.slice(0, 26), p.x + n.radius + 5, p.y + 4);
+    }
+    ctx.restore();
+  }
+}
+
+function initBrainCanvasEvents() {
+  const canvas = document.getElementById('brain-constellation');
+  if (!canvas || canvas.dataset.bound) return;
+  canvas.dataset.bound = '1';
+
+  const hitNode = (ev) => {
+    const rect = canvas.getBoundingClientRect();
+    const mx = ev.clientX - rect.left;
+    const my = ev.clientY - rect.top;
+    const cx = rect.width / 2 + BRAIN_GRAPH.cam.x;
+    const cy = rect.height / 2 + BRAIN_GRAPH.cam.y;
+    const z = BRAIN_GRAPH.cam.zoom;
+    for (let i = BRAIN_GRAPH.nodes.length - 1; i >= 0; i--) {
+      const n = BRAIN_GRAPH.nodes[i];
+      if (BRAIN_TAG_FILTER && n.id !== 'hub:enclave' && n.tag !== BRAIN_TAG_FILTER) continue;
+      const sx = cx + n.x * z, sy = cy + n.y * z;
+      if (Math.hypot(mx - sx, my - sy) <= n.radius + 7) return n;
+    }
+    return null;
+  };
+
+  canvas.addEventListener('pointerdown', (ev) => {
+    const n = hitNode(ev);
+    if (n) {
+      BRAIN_GRAPH.dragId = n.id;
+      BRAIN_GRAPH.moved = false;
+    } else {
+      BRAIN_GRAPH.panStart = { x: ev.clientX - BRAIN_GRAPH.cam.x, y: ev.clientY - BRAIN_GRAPH.cam.y };
+      BRAIN_GRAPH.moved = false;
+    }
+  });
+  canvas.addEventListener('pointermove', (ev) => {
+    if (BRAIN_GRAPH.dragId) {
+      const n = BRAIN_GRAPH.nodes.find(x => x.id === BRAIN_GRAPH.dragId);
+      if (n) {
+        const rect = canvas.getBoundingClientRect();
+        n.x = (ev.clientX - rect.left - rect.width / 2 - BRAIN_GRAPH.cam.x) / BRAIN_GRAPH.cam.zoom;
+        n.y = (ev.clientY - rect.top - rect.height / 2 - BRAIN_GRAPH.cam.y) / BRAIN_GRAPH.cam.zoom;
+        BRAIN_GRAPH.moved = true;
+        drawBrainConstellationFrame();
+      }
+      return;
+    }
+    if (BRAIN_GRAPH.panStart) {
+      BRAIN_GRAPH.cam.x = ev.clientX - BRAIN_GRAPH.panStart.x;
+      BRAIN_GRAPH.cam.y = ev.clientY - BRAIN_GRAPH.panStart.y;
+      BRAIN_GRAPH.moved = true;
+      drawBrainConstellationFrame();
+      return;
+    }
+    const n = hitNode(ev);
+    const nextHover = n ? n.id : null;
+    if (nextHover !== BRAIN_GRAPH.hoverId) {
+      BRAIN_GRAPH.hoverId = nextHover;
+      canvas.style.cursor = nextHover ? 'pointer' : 'grab';
+      drawBrainConstellationFrame();
+    }
+  });
+  window.addEventListener('pointerup', (ev) => {
+    if (BRAIN_GRAPH.dragId && !BRAIN_GRAPH.moved) {
+      const n = BRAIN_GRAPH.nodes.find(x => x.id === BRAIN_GRAPH.dragId);
+      if (n) openBrainInspector(n);
+    }
+    BRAIN_GRAPH.dragId = null;
+    BRAIN_GRAPH.panStart = null;
+  });
+  canvas.addEventListener('wheel', (ev) => {
+    ev.preventDefault();
+    const factor = ev.deltaY < 0 ? 1.08 : 0.92;
+    BRAIN_GRAPH.cam.zoom = Math.max(0.5, Math.min(2.4, BRAIN_GRAPH.cam.zoom * factor));
+    drawBrainConstellationFrame();
+  }, { passive: false });
+}
+
+function renderBrainConstellation() {
+  initBrainCanvasEvents();
+  buildBrainGraphData();
+  drawBrainConstellationFrame();
+  if (BRAIN_GRAPH.raf) cancelAnimationFrame(BRAIN_GRAPH.raf);
+  const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (!reduceMotion && BRAIN_VIEW_MODE === 'graph') {
+    const step = () => {
+      const brainActive = document.getElementById('view-brain')?.classList.contains('active');
+      if (brainActive && BRAIN_VIEW_MODE === 'graph') {
+        BRAIN_GRAPH.tick++;
+        drawBrainConstellationFrame();
+      }
+      BRAIN_GRAPH.raf = requestAnimationFrame(step);
+    };
+    BRAIN_GRAPH.raf = requestAnimationFrame(step);
+  }
+}
+
+window.onLoopCraftThemeChange = () => {
+  syncBrainThemeButtons();
+  drawBrainConstellationFrame();
+};
 </script>

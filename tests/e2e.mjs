@@ -260,6 +260,32 @@ async function main() {
     const stalledText = await page.locator("#mc-card-stalled").innerText();
     assert.ok(stalledText.includes("demo-repo"), "Stalled-project nudge must detect older demo-repo");
 
+    // Verify rate-card token & spend ingestion updates /api/state and Mission Control UI
+    const postSpendState = await page.evaluate(async () => {
+      await api("/api/spend", {
+        method: "POST",
+        body: JSON.stringify({
+          enclave: "demo-repo",
+          department: "software-house",
+          harness: "claude",
+          model: "claude-sonnet-4-5",
+          input_tokens: 200000,
+          output_tokens: 50000,
+          cache_read_tokens: 100000,
+          duration_ms: 900
+        })
+      });
+      await refreshState(true);
+      return api("/api/state?enclave=demo-repo");
+    });
+    assert.ok(postSpendState.dashboard.tokens_spend.total_tokens >= 250000, "Total tokens must update in /api/state");
+    assert.ok(postSpendState.dashboard.tokens_spend.estimated_spend_usd > 0, "Estimated spend must be > 0 in /api/state");
+    assert.ok(postSpendState.rates?.harnesses?.claude?.billing_mode === "subscription", "Rates config must be exposed in /api/state");
+    await page.waitForFunction(() => {
+      const txt = document.getElementById("mc-tokens-body")?.innerText || "";
+      return txt.includes("250K") && txt.includes("$1.38");
+    });
+
     // Create ticket via + Quick Ticket modal and confirm #nav-board-count increments 0 -> 1
     assert.equal((await page.locator("#nav-board-count").innerText()).trim(), "0");
     await page.getByRole("button", { name: "+ Quick Ticket" }).click();
@@ -391,6 +417,27 @@ async function main() {
       const txt = document.getElementById("brain-search-results")?.textContent || "";
       return txt.includes("design.md") && txt.includes("frosted glass token");
     });
+    // LOO-109: Synaptic Constellation canvas, Graph|List toggle, inspector & Light|Dark toggle
+    const canvasDims = await page.evaluate(() => {
+      const c = document.getElementById("brain-constellation");
+      const r = c ? c.getBoundingClientRect() : { width: 0, height: 0 };
+      return { width: r.width, height: r.height };
+    });
+    assert.ok(canvasDims.width > 100 && canvasDims.height > 100, "Brain constellation canvas must have non-zero dimensions");
+
+    await page.locator("#brain-mode-list").click();
+    assert.equal(await page.locator("#brain-graph-panel").isVisible(), false);
+    await page.locator("#brain-mode-graph").click();
+    assert.equal(await page.locator("#brain-graph-panel").isVisible(), true);
+
+    await page.evaluate(() => selectBrainNodeById("hub:enclave"));
+    await page.locator("#brain-inspector.open").waitFor({ state: "visible" });
+
+    await page.locator("#brain-theme-light").click();
+    assert.equal(await page.evaluate(() => document.documentElement.getAttribute("data-theme")), "light");
+    await page.locator("#brain-theme-dark").click();
+    assert.equal(await page.evaluate(() => document.documentElement.getAttribute("data-theme")), "dark");
+
     assertZeroErrors("Journey 4 (Kanban Lifecycle, Proof & Distillation)");
     results.push("PASS | Journey 4: Kanban Lifecycle -> Proof Viewer -> decisions.md, design.md, history.jsonl & Session CV Handoff");
 
