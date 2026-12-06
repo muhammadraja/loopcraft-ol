@@ -141,6 +141,35 @@ test("LOO-106 agency primitives: brain memory, skill toggles, sign-off gate, age
     const cliSpend = runCli(["spend", "status", "--enclave", enc, "--repo", repo, "--json"], env, repo);
     assert.equal(cliSpend.status, 0, cliSpend.stderr);
     assert.equal(JSON.parse(cliSpend.stdout).run_count, 2);
+
+    // 7. Rate-card auto-calculation & Mission Control telemetry rollup
+    const rates = store.saveRatesConfig({
+      harnesses: {
+        claude: { billing_mode: "subscription", default_model: "claude-sonnet-4-5", in_per_m: 3.0, out_per_m: 15.0, cache_read_per_m: 0.30 }
+      }
+    });
+    assert.equal(rates.harnesses.claude.billing_mode, "subscription");
+
+    const autoSpend = store.recordSpendEntry({
+      enclave: enc,
+      repoDir: repo,
+      department: "software-house",
+      harness: "claude",
+      model: "claude-sonnet-4-5",
+      input_tokens: 100000,
+      output_tokens: 20000,
+      cache_read_tokens: 50000,
+      duration_ms: 1500
+    });
+    // 0.1 * 3 + 0.02 * 15 + 0.05 * 0.3 = 0.3 + 0.3 + 0.015 = 0.615
+    assert.equal(autoSpend.entry.est_spend_usd, 0.615);
+    assert.equal(autoSpend.entry.billing_mode, "subscription");
+
+    const dash = store.computeDashboardMetrics(enc);
+    assert.ok(dash.tokens_spend.tokens_in >= 100000);
+    assert.ok(dash.tokens_spend.tokens_out >= 20000);
+    assert.ok(dash.tokens_spend.cache_read_tokens >= 50000);
+    assert.ok(dash.tokens_spend.estimated_spend_usd >= 0.61);
   } finally {
     if (prevHome === undefined) delete process.env.HOME;
     else process.env.HOME = prevHome;

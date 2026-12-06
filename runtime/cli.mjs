@@ -1518,8 +1518,12 @@ async function cmdAgent(args) {
       repoDir,
       department: profile.department,
       harness,
-      duration_ms: durationMs,
-      cost_usd: flags.cost ? Number(flags.cost) : 0,
+      model: result.usage?.model || flags.model || "",
+      input_tokens: result.usage?.input_tokens || 0,
+      output_tokens: result.usage?.output_tokens || 0,
+      cache_read_tokens: result.usage?.cache_read_tokens || 0,
+      duration_ms: result.duration_ms || durationMs,
+      cost_usd: flags.cost !== undefined ? Number(flags.cost) : result.usage?.cost_usd,
       ticket_id: flags.ticket || "",
       note: `agent:${profile.name}`
     });
@@ -1563,8 +1567,12 @@ function cmdSpend(args) {
       repoDir,
       department: flags.department || "orchestration",
       harness: flags.harness || "cli",
+      model: flags.model || "",
+      input_tokens: Number(flags["input-tokens"] ?? flags.in ?? 0),
+      output_tokens: Number(flags["output-tokens"] ?? flags.out ?? 0),
+      cache_read_tokens: Number(flags["cache-read"] ?? 0),
       duration_ms: Number(flags.duration || 0),
-      cost_usd: Number(flags.cost || 0),
+      cost_usd: flags.cost !== undefined ? Number(flags.cost) : undefined,
       ticket_id: flags.ticket || "",
       note: flags.note || ""
     });

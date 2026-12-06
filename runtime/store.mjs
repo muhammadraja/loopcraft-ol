@@ -2142,14 +2142,67 @@ export function listEnclaveHistory(enclaveName, limit = 25) {
   }
 }
 
-function estimateTokenUsd(harnessId, tokensIn, tokensOut, tokensSaved) {
-  const meta = getHarnessMeta(harnessId);
-  const costUsd = ((tokensIn / 1_000_000) * meta.in_per_m) + ((tokensOut / 1_000_000) * meta.out_per_m);
-  const blendedRate = (meta.in_per_m * 0.75) + (meta.out_per_m * 0.25);
+export const DEFAULT_RATES = {
+  version: "6.1",
+  harnesses: {
+    claude:      { billing_mode: "subscription", default_model: "claude-sonnet-4-5", in_per_m: 3.0,  out_per_m: 15.0, cache_read_per_m: 0.30 },
+    antigravity: { billing_mode: "subscription", default_model: "gemini-2.5-pro",    in_per_m: 1.25, out_per_m: 10.0, cache_read_per_m: 0.31 },
+    gemini:      { billing_mode: "api_est",      default_model: "gemini-2.5-pro",    in_per_m: 1.25, out_per_m: 10.0, cache_read_per_m: 0.31 },
+    codex:       { billing_mode: "api_est",      default_model: "gpt-5-codex",       in_per_m: 2.0,  out_per_m: 8.0,  cache_read_per_m: 0.50 }
+  },
+  models: {
+    "claude-opus-4":     { in_per_m: 15.0, out_per_m: 75.0, cache_read_per_m: 1.50 },
+    "claude-sonnet-4-5": { in_per_m: 3.0,  out_per_m: 15.0, cache_read_per_m: 0.30 },
+    "gemini-2.5-pro":    { in_per_m: 1.25, out_per_m: 10.0, cache_read_per_m: 0.31 },
+    "gemini-2.5-flash":  { in_per_m: 0.15, out_per_m: 0.60, cache_read_per_m: 0.0375 },
+    "gpt-5-codex":       { in_per_m: 2.0,  out_per_m: 8.0,  cache_read_per_m: 0.50 }
+  }
+};
+
+export function getRatesPath() {
+  return path.join(getUserHome(), "rates.json");
+}
+
+export function loadRatesConfig() {
+  const saved = readJsonSafe(getRatesPath(), null);
+  if (!saved || typeof saved !== "object") return JSON.parse(JSON.stringify(DEFAULT_RATES));
+  return {
+    version: saved.version || DEFAULT_RATES.version,
+    harnesses: { ...DEFAULT_RATES.harnesses, ...(saved.harnesses || {}) },
+    models: { ...DEFAULT_RATES.models, ...(saved.models || {}) }
+  };
+}
+
+export function saveRatesConfig(cfg = {}) {
+  const merged = {
+    version: "6.1",
+    harnesses: { ...DEFAULT_RATES.harnesses, ...(cfg.harnesses || {}) },
+    models: { ...DEFAULT_RATES.models, ...(cfg.models || {}) }
+  };
+  writeJson(getRatesPath(), merged);
+  return merged;
+}
+
+export function estimateTokenUsd(harnessId, tokensIn, tokensOut, tokensSaved, { model = "", cacheReadTokens = 0 } = {}) {
+  const hId = normalizeHarness(harnessId);
+  const rates = loadRatesConfig();
+  const hRate = rates.harnesses?.[hId] || getHarnessMeta(hId);
+  const modelKey = String(model || "").trim();
+  const mRate = modelKey && rates.models?.[modelKey] ? rates.models[modelKey] : null;
+  const inRate = Number((mRate || hRate).in_per_m ?? getHarnessMeta(hId).in_per_m) || 0;
+  const outRate = Number((mRate || hRate).out_per_m ?? getHarnessMeta(hId).out_per_m) || 0;
+  const cacheRate = Number((mRate || hRate).cache_read_per_m ?? 0) || 0;
+
+  const costUsd = ((tokensIn / 1_000_000) * inRate)
+    + ((tokensOut / 1_000_000) * outRate)
+    + ((cacheReadTokens / 1_000_000) * cacheRate);
+  const blendedRate = (inRate * 0.75) + (outRate * 0.25);
   const savingsUsd = (tokensSaved / 1_000_000) * blendedRate;
   return {
     cost_usd: Number(costUsd.toFixed(4)),
-    savings_usd: Number(savingsUsd.toFixed(4))
+    savings_usd: Number(savingsUsd.toFixed(4)),
+    model: modelKey || hRate.default_model || "",
+    billing_mode: hRate.billing_mode || "api_est"
   };
 }
 
@@ -2184,10 +2237,15 @@ export function recordTelemetryEvent(payload = {}) {
       })();
   const cwd = payload.cwd ? canonicalPath(payload.cwd) : "";
   const repo = String(payload.repo || (cwd ? path.basename(cwd) : "") || enclave).trim();
-  const tokensIn = Math.max(0, Number(payload.tokens_in) || 0);
-  const tokensOut = Math.max(0, Number(payload.tokens_out) || 0);
+  const tokensIn = Math.max(0, Number(payload.tokens_in ?? payload.input_tokens) || 0);
+  const tokensOut = Math.max(0, Number(payload.tokens_out ?? payload.output_tokens) || 0);
+  const cacheReadTokens = Math.max(0, Number(payload.cache_read_tokens) || 0);
   const tokensSaved = Math.max(0, Number(payload.tokens_saved) || 0);
-  const est = estimateTokenUsd(harness, tokensIn, tokensOut, tokensSaved);
+  const durationMs = Math.max(0, Number(payload.duration_ms) || 0);
+  const est = estimateTokenUsd(harness, tokensIn, tokensOut, tokensSaved, {
+    model: payload.model || "",
+    cacheReadTokens
+  });
   const costUsd = typeof payload.cost_usd === "number" ? Number(payload.cost_usd.toFixed(4)) : est.cost_usd;
   const savingsUsd = typeof payload.savings_usd === "number" ? Number(payload.savings_usd.toFixed(4)) : est.savings_usd;
   const files = sanitizeTouchedFiles(payload.files || payload.touched_files || []);
@@ -2201,9 +2259,13 @@ export function recordTelemetryEvent(payload = {}) {
     initiated_by: initiatedBy,
     enclave,
     repo,
+    model: est.model,
+    billing_mode: est.billing_mode,
     tokens_in: tokensIn,
     tokens_out: tokensOut,
+    cache_read_tokens: cacheReadTokens,
     tokens_saved: tokensSaved,
+    duration_ms: durationMs,
     cost_usd: costUsd,
     savings_usd: savingsUsd,
     files,
@@ -2735,26 +2797,38 @@ export function computeDashboardMetrics(enclaveName = "", opts = {}) {
     dayMap.set(iso, { date: iso, label, tokens: 0, tokens_saved: 0, spend_usd: 0, events: 0, completed_tickets: 0 });
   }
 
+  const ratesCfg = loadRatesConfig();
   let totalIn = 0;
   let totalOut = 0;
+  let totalCacheRead = 0;
   let totalSaved = 0;
   let totalSpend = 0;
   let totalSavings = 0;
+
+  for (const hId of Object.keys(harnessBuckets)) {
+    harnessBuckets[hId].billing_mode = ratesCfg.harnesses?.[hId]?.billing_mode || "api_est";
+    harnessBuckets[hId].cache_read_tokens = 0;
+    harnessBuckets[hId].duration_ms = 0;
+  }
 
   for (const ev of telemetry.events) {
     const hId = normalizeHarness(ev.harness);
     const b = harnessBuckets[hId];
     const tIn = Number(ev.tokens_in) || 0;
     const tOut = Number(ev.tokens_out) || 0;
+    const tCache = Number(ev.cache_read_tokens) || 0;
     const tSav = Number(ev.tokens_saved) || 0;
     const cUsd = Number(ev.cost_usd) || 0;
     const sUsd = Number(ev.savings_usd) || 0;
+    const dMs = Number(ev.duration_ms) || 0;
 
     if (b) {
       b.tokens_in += tIn;
       b.tokens_out += tOut;
+      b.cache_read_tokens += tCache;
       b.total_tokens += (tIn + tOut);
       b.tokens_saved += tSav;
+      b.duration_ms += dMs;
       b.spend_usd = Number((b.spend_usd + cUsd).toFixed(4));
       b.savings_usd = Number((b.savings_usd + sUsd).toFixed(4));
       b.events += 1;
@@ -2762,6 +2836,7 @@ export function computeDashboardMetrics(enclaveName = "", opts = {}) {
 
     totalIn += tIn;
     totalOut += tOut;
+    totalCacheRead += tCache;
     totalSaved += tSav;
     totalSpend += cUsd;
     totalSavings += sUsd;
@@ -2807,6 +2882,7 @@ export function computeDashboardMetrics(enclaveName = "", opts = {}) {
       total_tokens: grandTotalTokens,
       tokens_in: totalIn,
       tokens_out: totalOut,
+      cache_read_tokens: totalCacheRead,
       tokens_saved: totalSaved,
       estimated_spend_usd: Number(totalSpend.toFixed(2)),
       estimated_savings_usd: Number(totalSavings.toFixed(2)),
@@ -3112,8 +3188,12 @@ export function recordSpendEntry({
   repoDir = process.cwd(),
   department = "orchestration",
   harness = "cli",
+  model = "",
+  input_tokens = 0,
+  output_tokens = 0,
+  cache_read_tokens = 0,
   duration_ms = 0,
-  cost_usd = 0,
+  cost_usd = undefined,
   ticket_id = "",
   note = ""
 } = {}) {
@@ -3125,16 +3205,44 @@ export function recordSpendEntry({
   const dept = ["orchestration", "design-house", "software-house"].includes(String(department || "").trim().toLowerCase())
     ? String(department).trim().toLowerCase()
     : "orchestration";
+  const normHarness = normalizeHarness(harness, { fallback: "cli" });
+  const tIn = Math.max(0, Number(input_tokens) || 0);
+  const tOut = Math.max(0, Number(output_tokens) || 0);
+  const tCache = Math.max(0, Number(cache_read_tokens) || 0);
+  const est = estimateTokenUsd(normHarness, tIn, tOut, 0, { model, cacheReadTokens: tCache });
+  const hasExplicitCost = cost_usd !== undefined && cost_usd !== null && cost_usd !== "" && !Number.isNaN(Number(cost_usd));
+  const finalCost = hasExplicitCost ? Number(Math.max(0, Number(cost_usd)).toFixed(4)) : est.cost_usd;
+
   const entry = {
     ts: new Date().toISOString(),
     enclave: enc,
     department: dept,
-    harness: normalizeHarness(harness, { fallback: "cli" }),
+    harness: normHarness,
+    billing_mode: est.billing_mode,
+    model: est.model,
+    input_tokens: tIn,
+    output_tokens: tOut,
+    cache_read_tokens: tCache,
     duration_ms: Math.max(0, Number(duration_ms) || 0),
-    cost_usd: Number(Math.max(0, Number(cost_usd) || 0).toFixed(4)),
+    cost_usd: finalCost,
+    est_spend_usd: finalCost,
     ticket_id: ticket_id ? String(ticket_id).trim().toUpperCase() : "",
     note: redactSecrets(String(note || "").trim())
   };
   fs.appendFileSync(ledgerPath, JSON.stringify(entry) + "\n", "utf8");
+  recordTelemetryEvent({
+    kind: "spend_run",
+    harness: normHarness,
+    enclave: enc,
+    cwd: baseRepo,
+    model: entry.model,
+    tokens_in: tIn,
+    tokens_out: tOut,
+    cache_read_tokens: tCache,
+    duration_ms: entry.duration_ms,
+    cost_usd: finalCost,
+    ticket_id: entry.ticket_id,
+    summary: entry.note || `${dept} run (${normHarness})`
+  });
   return { entry, status: getSpendStatus({ enclave: enc, repoDir: baseRepo }) };
 }

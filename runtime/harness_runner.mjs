@@ -64,6 +64,7 @@ export function runHeadlessHarness(harnessId, prompt, { cwd = process.cwd(), env
     };
   }
 
+  const t0 = Date.now();
   const res = spawnSync(cmd.binPath, cmd.args, {
     cwd,
     env,
@@ -71,11 +72,30 @@ export function runHeadlessHarness(harnessId, prompt, { cwd = process.cwd(), env
     shell: false,
     timeout: timeoutMs
   });
+  const durationMs = Date.now() - t0;
 
   const stdout = String(res.stdout || "");
   const stderr = res.error ? res.error.message : String(res.stderr || "");
   const exitCode = typeof res.status === "number" ? res.status : 1;
   const combined = `${stdout}\n${stderr}`;
+
+  let usage = null;
+  const trimmed = stdout.trim();
+  if (trimmed.startsWith("{") && trimmed.endsWith("}")) {
+    try {
+      const parsed = JSON.parse(trimmed);
+      const u = parsed.usage || parsed;
+      if (u && (u.input_tokens || u.output_tokens || u.cache_read_input_tokens || u.cache_read_tokens || parsed.total_cost_usd)) {
+        usage = {
+          model: String(parsed.model || u.model || ""),
+          input_tokens: Number(u.input_tokens || u.prompt_tokens || 0) || 0,
+          output_tokens: Number(u.output_tokens || u.completion_tokens || 0) || 0,
+          cache_read_tokens: Number(u.cache_read_tokens || u.cache_read_input_tokens || 0) || 0,
+          cost_usd: parsed.total_cost_usd !== undefined ? Number(parsed.total_cost_usd) : undefined
+        };
+      }
+    } catch {}
+  }
 
   let remediation = null;
   if (exitCode !== 0) {
@@ -89,6 +109,8 @@ export function runHeadlessHarness(harnessId, prompt, { cwd = process.cwd(), env
     harness: cmd.harness,
     bin_path: cmd.binPath,
     exit_code: exitCode,
+    duration_ms: durationMs,
+    usage,
     stdout,
     stderr,
     auth_mode: "delegated-cli",

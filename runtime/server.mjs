@@ -72,7 +72,8 @@ import {
   createUserAgent,
   getSpendStatus,
   recordSpendEntry,
-  setEnclaveBudget
+  setEnclaveBudget,
+  loadRatesConfig
 } from "./store.mjs";
 import { refreshOsRuntime } from "./installer_core.mjs";
 
@@ -618,6 +619,7 @@ export function createControlPlaneServer({ defaultCwd = process.cwd(), browseFol
           user_skills: listUserSkills(),
           user_agents: loadUserAgents(),
           spend: getSpendStatus({ enclave: activeEnclave, repoDir: scanDir }),
+          rates: loadRatesConfig(),
           board: getBoard(activeEnclave),
           tickets: listTickets(activeEnclave),
           brain,
@@ -905,8 +907,12 @@ export function createControlPlaneServer({ defaultCwd = process.cwd(), browseFol
             repoDir: wsEnc.workspace_path || defaultCwd,
             department: body.department || "orchestration",
             harness: body.harness || "ui",
+            model: body.model || "",
+            input_tokens: Number(body.input_tokens || 0),
+            output_tokens: Number(body.output_tokens || 0),
+            cache_read_tokens: Number(body.cache_read_tokens || 0),
             duration_ms: Number(body.duration_ms || 0),
-            cost_usd: Number(body.cost_usd || 0),
+            cost_usd: body.cost_usd !== undefined ? Number(body.cost_usd) : undefined,
             ticket_id: body.ticket_id || "",
             note: body.note || ""
           });

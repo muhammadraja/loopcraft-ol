@@ -817,7 +817,7 @@ function renderDashboard() {
       <div class="mc-kpi">
         <div class="mc-kpi-label">Total Tokens</div>
         <div class="mc-kpi-val">${formatNumCompact(ts.total_tokens || 0)}</div>
-        <div class="mc-kpi-sub">${formatNumCompact(ts.tokens_in || 0)} in · ${formatNumCompact(ts.tokens_out || 0)} out</div>
+        <div class="mc-kpi-sub">${formatNumCompact(ts.tokens_in || 0)} in · ${formatNumCompact(ts.tokens_out || 0)} out${ts.cache_read_tokens ? ` · ${formatNumCompact(ts.cache_read_tokens)} cache` : ''}</div>
       </div>
       <div class="mc-kpi">
         <div class="mc-kpi-label">Est. Spend</div>
@@ -883,7 +883,7 @@ function renderDashboard() {
         </div>
         <div class="harness-val">${formatNumCompact(h.total_tokens || 0)}</div>
         <div class="harness-meta">
-          <span>$${Number(h.spend_usd || 0).toFixed(2)}</span>
+          <span>$${Number(h.spend_usd || 0).toFixed(2)} (${h.billing_mode === 'subscription' ? 'sub' : 'api est'})</span>
           <span>${h.events || 0} ev · ${h.sessions || 0} sess</span>
         </div>
       </button>
