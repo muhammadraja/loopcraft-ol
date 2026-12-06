@@ -89,7 +89,17 @@ import {
   loadLatestHandoff,
   renderHandoffMarkdown,
   buildHandoffResumePrompt,
-  HARNESS_META
+  HARNESS_META,
+  rememberBrainFact,
+  searchBrainMemory,
+  listUserSkills,
+  addUserSkill,
+  toggleUserSkill,
+  loadUserAgents,
+  createUserAgent,
+  getSpendStatus,
+  recordSpendEntry,
+  setEnclaveBudget
 } from "./store.mjs";
 import { runHeadlessHarness } from "./harness_runner.mjs";
 import { renderMcpClientConfig, startMcpStdioServer } from "./mcp_server.mjs";
@@ -1325,7 +1335,7 @@ function cmdWorktree(args) {
 
 function cmdBrain(args) {
   const sub = args[0] || "distill";
-  const { flags } = parseFlags(args.slice(1));
+  const { flags, positional } = parseFlags(args.slice(1));
   const repoDir = flags.repo ? canonicalPath(flags.repo) : process.cwd();
   const ws = resolveWorkspace(repoDir);
   const enc = flags.enclave || (ws.enclave !== "unbound" ? ws.enclave : "default");
@@ -1341,7 +1351,240 @@ function cmdBrain(args) {
       : `ℹ️  No new ADR lessons to distill for enclave '${enc}'.`);
     return;
   }
-  console.error("Usage: loopcraft brain distill [--enclave <name>] [--ticket <id>] [--repo <dir>]");
+  if (sub === "remember") {
+    const text = flags.fact || flags.text || positional.join(" ") || (typeof flags.json === "string" ? flags.json : "");
+    if (!text) {
+      console.error("Usage: loopcraft brain remember [--tag design|arch|blocker|note] [--enclave <name>] \"<fact>\"");
+      process.exit(1);
+    }
+    const out = rememberBrainFact({
+      enclave: enc,
+      tag: flags.tag || "note",
+      text,
+      sourceHarness: flags.harness || "cli"
+    });
+    if (flags.json) {
+      console.log(JSON.stringify(out, null, 2));
+    } else {
+      console.log(`Remembered [${out.tag}] in ${out.file} (${out.enclave}): ${out.entry}`);
+    }
+    return;
+  }
+  if (sub === "search") {
+    const query = flags.query || positional.join(" ") || (typeof flags.json === "string" ? flags.json : "");
+    if (!query) {
+      console.error("Usage: loopcraft brain search [--enclave <name>] [--json] \"<query>\"");
+      process.exit(1);
+    }
+    const out = searchBrainMemory({ enclave: enc, query });
+    if (flags.json) {
+      console.log(JSON.stringify(out, null, 2));
+    } else if (!out.matches.length) {
+      console.log(`No matches in ${enc} brain memory for "${query}".`);
+    } else {
+      for (const m of out.matches) {
+        console.log(`${m.file}:${m.line}  ${m.text}`);
+      }
+    }
+    return;
+  }
+  console.error("Usage: loopcraft brain <distill|remember|search> [--enclave <name>] [--tag <tag>] [--ticket <id>] [--repo <dir>]");
+  process.exit(1);
+}
+
+function cmdSkill(args) {
+  const sub = args[0] || "list";
+  const { flags, positional } = parseFlags(args.slice(1));
+  if (sub === "list") {
+    const skills = listUserSkills();
+    if (flags.json) {
+      console.log(JSON.stringify({ ok: true, skills }, null, 2));
+      return;
+    }
+    console.log("Central Skill Library (~/.loopcraft/user/skills/):");
+    if (!skills.length) {
+      console.log("  (no user skills yet — add one with `loopcraft skill add <name> --content \"...\"`)");
+      return;
+    }
+    for (const s of skills) {
+      const states = Object.entries(s.harnesses).map(([h, on]) => `${h}:${on ? "on" : "off"}`).join(" ");
+      console.log(`  - ${s.name}  [${states}]${s.description ? `  ${s.description}` : ""}`);
+    }
+    return;
+  }
+  if (sub === "add") {
+    const name = positional[0] || flags.name;
+    if (!name) {
+      console.error("Usage: loopcraft skill add <name> [--file <path> | --content \"...\"] [--description \"...\"]");
+      process.exit(1);
+    }
+    let content = flags.content || "";
+    if (flags.file) {
+      const fp = path.resolve(flags.file);
+      if (!fs.existsSync(fp)) {
+        console.error(`Skill source file not found: ${fp}`);
+        process.exit(1);
+      }
+      content = fs.readFileSync(fp, "utf8");
+    }
+    const out = addUserSkill({ name, content, description: flags.description || "" });
+    if (flags.json) console.log(JSON.stringify(out, null, 2));
+    else console.log(`Added skill '${out.name}' (${out.path}) and synced to enabled harnesses.`);
+    return;
+  }
+  if (sub === "toggle") {
+    const name = positional[0] || flags.name;
+    const harness = flags.harness || "all";
+    const enabled = flags.off ? false : true;
+    if (!name) {
+      console.error("Usage: loopcraft skill toggle <name> --harness <claude|gemini|antigravity|codex|all> [--on|--off]");
+      process.exit(1);
+    }
+    const out = toggleUserSkill({ name, harness, enabled });
+    if (flags.json) console.log(JSON.stringify(out, null, 2));
+    else console.log(`Skill '${out.name}' (${out.harness} -> ${out.enabled ? "on" : "off"}) synced.`);
+    return;
+  }
+  console.error("Usage: loopcraft skill <list|add|toggle>");
+  process.exit(1);
+}
+
+async function cmdAgent(args) {
+  const sub = args[0] || "list";
+  const { flags, positional } = parseFlags(args.slice(1));
+  const repoDir = flags.repo ? canonicalPath(flags.repo) : process.cwd();
+  const ws = resolveWorkspace(repoDir);
+  const enc = flags.enclave || (ws.enclave !== "unbound" ? ws.enclave : "default");
+
+  if (sub === "list") {
+    const agents = loadUserAgents();
+    if (flags.json) {
+      console.log(JSON.stringify({ ok: true, agents }, null, 2));
+      return;
+    }
+    console.log("Department Agent Profiles (~/.loopcraft/user/agents.json):");
+    if (!agents.length) {
+      console.log("  (no department agent profiles yet — create one with `loopcraft agent create <name>`)");
+      return;
+    }
+    for (const a of agents) {
+      console.log(`  - ${a.name} [${a.department}] harness=${a.preferred_harness} signoff=${a.signoff_required ? "yes" : "no"} — ${a.role}`);
+    }
+    return;
+  }
+  if (sub === "create") {
+    const name = positional[0] || flags.name;
+    if (!name) {
+      console.error("Usage: loopcraft agent create <name> --department <orchestration|design-house|software-house> --harness <claude|gemini|antigravity|codex> [--role \"...\"] [--signoff]");
+      process.exit(1);
+    }
+    const enabledSkills = flags.skills ? String(flags.skills).split(",").map(s => s.trim()).filter(Boolean) : [];
+    const agent = createUserAgent({
+      name,
+      role: flags.role || name,
+      department: flags.department || "software-house",
+      preferred_harness: flags.harness || "claude",
+      enabled_skills: enabledSkills,
+      signoff_required: Boolean(flags.signoff),
+      instructions: flags.instructions || ""
+    });
+    if (flags.json) console.log(JSON.stringify({ ok: true, agent }, null, 2));
+    else console.log(`Saved agent profile '${agent.name}' (${agent.department}, ${agent.preferred_harness}).`);
+    return;
+  }
+  if (sub === "run") {
+    const name = positional[0] || flags.name;
+    const promptText = flags.prompt || positional.slice(1).join(" ");
+    if (!name || !promptText) {
+      console.error("Usage: loopcraft agent run <name> --prompt \"...\" [--harness <h>] [--enclave <enc>] [--ticket <id>]");
+      process.exit(1);
+    }
+    const agents = loadUserAgents();
+    const profile = agents.find(a => a.name === name);
+    if (!profile) {
+      console.error(`Agent profile not found: ${name}`);
+      process.exit(1);
+    }
+    const harness = flags.harness || profile.preferred_harness || "claude";
+    const fullPrompt = `[Department: ${profile.department} | Agent: ${profile.name} (${profile.role})]\n${profile.instructions ? `Instructions: ${profile.instructions}\n` : ""}Task: ${promptText}`;
+    const t0 = Date.now();
+    const result = await runHeadlessHarness(harness, fullPrompt, {
+      cwd: repoDir,
+      timeoutMs: Number(flags.timeout || 120000)
+    });
+    const durationMs = Date.now() - t0;
+    recordSpendEntry({
+      enclave: enc,
+      repoDir,
+      department: profile.department,
+      harness,
+      duration_ms: durationMs,
+      cost_usd: flags.cost ? Number(flags.cost) : 0,
+      ticket_id: flags.ticket || "",
+      note: `agent:${profile.name}`
+    });
+    if (flags.json) {
+      console.log(JSON.stringify({ ok: result.ok, agent: profile.name, department: profile.department, harness, duration_ms: durationMs, result }, null, 2));
+    } else {
+      if (result.stdout) console.log(result.stdout);
+      if (!result.ok && result.stderr) console.error(result.stderr);
+      console.log(`[${profile.name} -> ${harness}] exit=${result.code} duration=${durationMs}ms`);
+    }
+    if (!result.ok) process.exit(result.code || 1);
+    return;
+  }
+  console.error("Usage: loopcraft agent <list|create|run>");
+  process.exit(1);
+}
+
+function cmdSpend(args) {
+  const sub = args[0] || "status";
+  const { flags } = parseFlags(args.slice(1));
+  const repoDir = flags.repo ? canonicalPath(flags.repo) : process.cwd();
+  const ws = resolveWorkspace(repoDir);
+  const enc = flags.enclave || (ws.enclave !== "unbound" ? ws.enclave : "default");
+
+  if (sub === "status") {
+    const out = getSpendStatus({ enclave: enc, repoDir });
+    if (flags.json) {
+      console.log(JSON.stringify(out, null, 2));
+      return;
+    }
+    const capLabel = out.cap_usd > 0 ? `$${out.cap_usd.toFixed(2)}` : "unlimited";
+    console.log(`Spend Ledger (${enc}) — runs=${out.run_count} duration=${Math.round(out.total_duration_ms / 1000)}s cost=$${out.total_cost_usd.toFixed(4)} / cap=${capLabel}${out.over_budget ? " [OVER BUDGET]" : ""}`);
+    for (const [dept, cost] of Object.entries(out.by_department)) {
+      console.log(`  - ${dept}: cost=$${Number(cost || 0).toFixed(4)}`);
+    }
+    return;
+  }
+  if (sub === "log") {
+    const { entry } = recordSpendEntry({
+      enclave: enc,
+      repoDir,
+      department: flags.department || "orchestration",
+      harness: flags.harness || "cli",
+      duration_ms: Number(flags.duration || 0),
+      cost_usd: Number(flags.cost || 0),
+      ticket_id: flags.ticket || "",
+      note: flags.note || ""
+    });
+    if (flags.json) console.log(JSON.stringify({ ok: true, entry }, null, 2));
+    else console.log(`Logged spend entry (${entry.department}/${entry.harness}): $${entry.cost_usd.toFixed(4)}, ${entry.duration_ms}ms`);
+    return;
+  }
+  if (sub === "cap") {
+    const capUsd = flags.usd !== undefined ? Number(flags.usd) : undefined;
+    const deptCaps = {};
+    if (flags.dept) {
+      const [d, val] = String(flags.dept).split(":");
+      if (d && val !== undefined) deptCaps[d.trim()] = Number(val);
+    }
+    const budget = setEnclaveBudget({ enclave: enc, cap_usd: capUsd, department_caps: deptCaps });
+    if (flags.json) console.log(JSON.stringify({ ok: true, budget }, null, 2));
+    else console.log(`Updated ${enc} budget cap: $${Number(budget.cap_usd || 0).toFixed(2)}`);
+    return;
+  }
+  console.error("Usage: loopcraft spend <status|log|cap>");
   process.exit(1);
 }
 
@@ -1485,6 +1728,15 @@ if (!command) {
     case "handoff":
       cmdHandoff(rest);
       break;
+    case "skill":
+      cmdSkill(rest);
+      break;
+    case "agent":
+      await cmdAgent(rest);
+      break;
+    case "spend":
+      cmdSpend(rest);
+      break;
     case "mcp":
       await cmdMcp(rest);
       break;
@@ -1508,7 +1760,10 @@ Usage:
   loopcraft handoff <create|show|resume> Generate, view, or delegate a secret-free Session CV handoff packet
   loopcraft mcp [config]         Start zero-dependency stdio MCP server or print client MCP snippets
   loopcraft worktree <ticket-id> Create isolated git worktree, copy .env, bind ticket & start active
-  loopcraft brain distill        Distill resolved pivots/reviews into enclave decisions.md
+  loopcraft brain <distill|remember|search> Distill, append tagged facts, or search enclave brain memory
+  loopcraft skill <list|add|toggle> Manage central user skills & per-harness toggles
+  loopcraft agent <list|create|run> Manage department agent profiles & run headless tasks
+  loopcraft spend <status|log|cap> View or log local spend & duration ledger with budget caps
   loopcraft update [--check]     Check GitHub/npm for updates & apply safely
   loopcraft persona <show|add|use>
   loopcraft skills <list|install>

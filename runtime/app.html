@@ -193,6 +193,18 @@
             <button class="btn primary" type="button" onclick="openTicketModal()">+ New Ticket</button>
           </div>
         </div>
+        <div id="board-dept-bar" style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px">
+          <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+            <button class="btn active-filter" data-dept-filter="" type="button" onclick="setDeptFilter('', this)">All Depts</button>
+            <button class="btn" data-dept-filter="orchestration" type="button" onclick="setDeptFilter('orchestration', this)">Orchestration</button>
+            <button class="btn" data-dept-filter="design-house" type="button" onclick="setDeptFilter('design-house', this)">Design House</button>
+            <button class="btn" data-dept-filter="software-house" type="button" onclick="setDeptFilter('software-house', this)">Software House</button>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+            <span id="board-kpi-signoff" class="pill secondary">0 sign-off pending</span>
+            <span id="board-kpi-spend" class="pill secondary">$0.00 spend</span>
+          </div>
+        </div>
         <div id="kanban-grid" class="kanban">
           <div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div>
         </div>
@@ -359,12 +371,56 @@
               <button class="btn" type="button" onclick="switchView('onboarding')">Workspace &amp; Roles</button>
               <button class="btn active-filter" type="button" onclick="switchView('skills')">Skills Matrix</button>
             </div>
+            <span id="skills-spend-badge" class="pill secondary">$0.00 spend</span>
             <button class="btn active-filter" data-skill-filter="all" onclick="filterSkills('all', this)">All</button>
             <button class="btn" data-skill-filter="recommended" onclick="filterSkills('recommended', this)">Recommended</button>
             <button class="btn" data-skill-filter="installed" onclick="filterSkills('installed', this)">Installed</button>
           </div>
         </div>
+        <div id="skills-harness-tabs" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px">
+          <button class="btn active-filter" data-harness-tab="all" type="button" onclick="filterSkillHarness('all', this)">All Harnesses</button>
+          <button class="btn" data-harness-tab="claude" type="button" onclick="filterSkillHarness('claude', this)">Claude</button>
+          <button class="btn" data-harness-tab="gemini" type="button" onclick="filterSkillHarness('gemini', this)">Gemini</button>
+          <button class="btn" data-harness-tab="antigravity" type="button" onclick="filterSkillHarness('antigravity', this)">Antigravity</button>
+          <button class="btn" data-harness-tab="codex" type="button" onclick="filterSkillHarness('codex', this)">Codex</button>
+        </div>
         <div id="skills-grid" class="grid-3"></div>
+        <div class="grid-2" style="margin-top:14px">
+          <div class="dark-window">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+              <h3 style="margin:0">Central Skill Library (Per-Harness Toggles)</h3>
+              <span class="muted mono" style="font-size:11px">~/.loopcraft/user/skills/</span>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap">
+              <input id="user-skill-name" style="flex:1;min-width:130px" placeholder="Skill name (e.g., api-review)" />
+              <input id="user-skill-content" style="flex:2;min-width:180px" placeholder="Skill instructions..." />
+              <button id="add-user-skill-btn" class="btn primary" type="button" onclick="addUserSkillFromUi()">+ Add Skill</button>
+            </div>
+            <div id="user-skills-list" style="display:flex;flex-direction:column;gap:8px"></div>
+          </div>
+          <div class="dark-window">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+              <h3 style="margin:0">Department Agent Profiles</h3>
+              <span class="muted mono" style="font-size:11px">~/.loopcraft/user/agents.json</span>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap">
+              <input id="agent-prof-name" style="flex:1;min-width:110px" placeholder="Agent id (e.g., ui-lead)" />
+              <select id="agent-prof-dept">
+                <option value="design-house">Design House</option>
+                <option value="software-house" selected>Software House</option>
+                <option value="orchestration">Orchestration</option>
+              </select>
+              <select id="agent-prof-harness">
+                <option value="claude">claude</option>
+                <option value="gemini">gemini</option>
+                <option value="antigravity">antigravity</option>
+                <option value="codex">codex</option>
+              </select>
+              <button id="create-agent-prof-btn" class="btn primary" type="button" onclick="createAgentProfileFromUi()">+ Create Agent</button>
+            </div>
+            <div id="user-agents-list" style="display:flex;flex-direction:column;gap:8px"></div>
+          </div>
+        </div>
       </div>
     </section>
 
@@ -381,10 +437,34 @@
             <button id="save-brain-btn" class="btn primary" onclick="saveBrain()">Save Enclave Brain</button>
           </div>
         </div>
+        <div class="dark-window brain-obsidian" style="margin-bottom:12px">
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+            <select id="brain-remember-tag" style="width:120px">
+              <option value="design">design</option>
+              <option value="arch">arch</option>
+              <option value="blocker">blocker</option>
+              <option value="note" selected>note</option>
+            </select>
+            <input id="brain-remember-text" style="flex:2;min-width:200px" placeholder="Remember a cross-tool fact or decision (secrets auto-redacted)..." />
+            <button id="brain-remember-btn" class="btn primary" type="button" onclick="rememberFactFromUi()">+ Remember Fact</button>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px">
+            <input id="brain-search-input" style="flex:1;min-width:200px" placeholder="Search decisions.md, design.md, glossary, conventions..." onkeydown="if(event.key==='Enter')searchBrainFromUi()" />
+            <button id="brain-search-btn" class="btn" type="button" onclick="searchBrainFromUi()">Search Memory</button>
+          </div>
+          <div id="brain-search-results" class="muted mono" style="font-size:12px;margin-top:6px"></div>
+        </div>
         <div class="grid-2">
           <div class="dark-window brain-obsidian">
-            <h3 style="margin:0">Architectural Decisions (decisions.md)</h3>
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px">
+              <h3 style="margin:0">Memory Docs</h3>
+              <div style="display:flex;gap:6px">
+                <button class="btn active-filter" data-brain-tab="decisions" type="button" onclick="switchBrainDocTab('decisions', this)">decisions.md</button>
+                <button class="btn" data-brain-tab="design" type="button" onclick="switchBrainDocTab('design', this)">design.md</button>
+              </div>
+            </div>
             <textarea id="brain-decisions" rows="11" class="mono" style="font-size:12.5px"></textarea>
+            <textarea id="brain-design" rows="11" class="mono" style="font-size:12.5px;display:none"></textarea>
           </div>
           <div class="dark-window brain-obsidian">
             <h3 style="margin:0">Domain Glossary &amp; Team Conventions</h3>
@@ -442,6 +522,10 @@
         <div class="field"><label>External Tracker Ref (Jira / Shortcut / Linear)</label><input id="tk-ext" placeholder="e.g., PROJ-412" /></div>
         <div class="field"><label>Primary Agent Harness</label><select id="tk-harness"><option value="" selected>Auto (from source)</option><option value="claude">Claude Code</option><option value="antigravity">Antigravity</option><option value="gemini">Gemini CLI</option><option value="codex">Codex CLI</option></select></div>
       </div>
+      <div class="grid-2">
+        <div class="field"><label>Department</label><select id="tk-dept"><option value="orchestration">Orchestration</option><option value="design-house">Design House</option><option value="software-house" selected>Software House</option></select></div>
+        <div class="field"><label>Design Sign-Off</label><select id="tk-signoff"><option value="not_required" selected>Not Required</option><option value="pending">Pending Sign-Off</option><option value="approved">Approved</option></select></div>
+      </div>
       <div class="field"><label>Target Repos (comma-separated)</label><input id="tk-repos" placeholder="e.g., platform, billing-worker" /></div>
       <div class="field"><label>Problem / Goal &amp; Acceptance Criteria</label><textarea id="tk-desc" rows="3" placeholder="Describe desired outcome, constraints, and verification expectations…"></textarea></div>
     </div>
@@ -469,10 +553,15 @@
       <div class="field"><label>Git Worktree</label><input id="det-wt" placeholder="wt-feature-1" /></div>
       <div class="field"><label>Proof Bundle Slug</label><input id="det-proof" placeholder="usage-alerts" /></div>
     </div>
+    <div class="grid-2">
+      <div class="field"><label>Department</label><select id="det-dept"><option value="orchestration">Orchestration</option><option value="design-house">Design House</option><option value="software-house">Software House</option></select></div>
+      <div class="field"><label>Design Sign-Off</label><select id="det-signoff"><option value="not_required">Not Required</option><option value="pending">Pending Sign-Off</option><option value="approved">Approved</option></select></div>
+    </div>
     <div class="field"><label>Specification &amp; Notes</label><textarea id="det-desc" rows="4"></textarea></div>
-    <div style="display:flex;justify-content:space-between;gap:8px;margin-top:14px">
+    <div style="display:flex;justify-content:space-between;gap:8px;margin-top:14px;flex-wrap:wrap">
       <button class="btn danger" onclick="removeCurrentTicket()">Delete</button>
-      <div style="display:flex;gap:8px">
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button id="det-approve-signoff-btn" class="btn" style="display:none" onclick="approveTicketSignoff()">Approve Design Sign-Off</button>
         <button class="btn" onclick="copyCmd(ACTIVE_TICKET_ID)">Copy /loopcraft</button>
         <button class="btn primary" onclick="saveTicketDetail()">Save Changes</button>
       </div>
@@ -522,6 +611,9 @@ let STATE = null;
 let CURRENT_ENCLAVE = localStorage.getItem('loopcraft-enclave') || "";
 let ACTIVE_TICKET_ID = "";
 let ACTIVE_HARNESS_FILTER = "";
+let ACTIVE_DEPT_FILTER = "";
+let SKILL_HARNESS_FILTER = "all";
+let ACTIVE_BRAIN_DOC = "decisions";
 let ADAPTIVE_SLOT_OVERRIDE = null; // null | 'gate' | 'next'
 let SKILL_FILTER = "all";
 let SELECTED_ARCHETYPE = "fullstack";
@@ -991,15 +1083,39 @@ async function createNudgeTicket(idx, btn) {
 // ── Kanban Board ────────────────────────────────────────────────────────────
 let DRAGGED_TICKET = null;
 
+function setDeptFilter(dept, btn) {
+  ACTIVE_DEPT_FILTER = dept || "";
+  document.querySelectorAll('[data-dept-filter]').forEach(b => {
+    b.classList.toggle('active-filter', b.getAttribute('data-dept-filter') === ACTIVE_DEPT_FILTER);
+  });
+  renderBoard();
+}
+
 function renderBoard() {
   const b = STATE.board;
   const allTickets = STATE.tickets || [];
-  const tickets = ACTIVE_HARNESS_FILTER
+  let tickets = ACTIVE_HARNESS_FILTER
     ? allTickets.filter(t => String(t.harness || '').toLowerCase() === ACTIVE_HARNESS_FILTER)
     : allTickets;
+  if (ACTIVE_DEPT_FILTER) {
+    tickets = tickets.filter(t => (t.department || 'software-house') === ACTIVE_DEPT_FILTER);
+  }
+
+  const pendingSignoff = allTickets.filter(t => t.design_signoff === 'pending').length;
+  const signoffEl = document.getElementById('board-kpi-signoff');
+  if (signoffEl) {
+    signoffEl.textContent = `${pendingSignoff} sign-off pending`;
+    signoffEl.className = `pill ${pendingSignoff > 0 ? 'accent' : 'secondary'}`;
+  }
+  const spendEl = document.getElementById('board-kpi-spend');
+  if (spendEl) {
+    const totalCost = Number(STATE.spend?.total_cost_usd || 0);
+    const totalRuns = Number(STATE.spend?.run_count || 0);
+    spendEl.textContent = `$${totalCost.toFixed(2)} spend · ${totalRuns} runs`;
+  }
 
   document.getElementById('board-title').textContent = `Kanban Board — ${CURRENT_ENCLAVE}`;
-  document.getElementById('board-sub').textContent = `${tickets.length} ticket(s)${ACTIVE_HARNESS_FILTER ? ` (filtered: ${ACTIVE_HARNESS_FILTER})` : ''} · Prefix ${b.ticket_prefix} · Drag cards across columns or click to inspect`;
+  document.getElementById('board-sub').textContent = `${tickets.length} ticket(s)${ACTIVE_HARNESS_FILTER ? ` (filtered: ${ACTIVE_HARNESS_FILTER})` : ''}${ACTIVE_DEPT_FILTER ? ` [${ACTIVE_DEPT_FILTER}]` : ''} · Prefix ${b.ticket_prefix} · Drag cards across columns or click to inspect`;
 
   const filterChip = document.getElementById('board-filter-chip');
   if (filterChip) {
@@ -1025,6 +1141,8 @@ function renderBoard() {
         <div class="card-title">${escapeHtml(t.title)}</div>
         <div class="meta">
           ${t.harness ? `<span class="tag">${escapeHtml(t.harness)}</span>` : ''}
+          ${t.department && t.department !== 'software-house' ? `<span class="tag">${escapeHtml(t.department)}</span>` : ''}
+          ${t.design_signoff === 'pending' ? `<span class="tag" style="border-color:rgba(245,158,11,.5);color:#fbbf24">signoff:pending</span>` : (t.design_signoff === 'approved' ? `<span class="tag" style="border-color:rgba(16,185,129,.4);color:#34d399">signoff:ok</span>` : '')}
           ${t.initiated_by && t.initiated_by !== t.harness ? `<span class="tag">via ${escapeHtml(t.initiated_by)}</span>` : ''}
           ${(t.repos || []).map(r => `<span class="tag" title="${escapeHtml(r)}">${escapeHtml(r)}</span>`).join('')}
           ${t.worktree ? `<span class="tag" title="${escapeHtml(t.worktree)}">wt:${escapeHtml(t.worktree)}</span>` : ''}
@@ -1408,9 +1526,22 @@ function filterSkills(mode) {
   renderSkills();
 }
 
+function filterSkillHarness(harness) {
+  SKILL_HARNESS_FILTER = harness || "all";
+  document.querySelectorAll('[data-harness-tab]').forEach(b => {
+    b.classList.toggle('active-filter', b.getAttribute('data-harness-tab') === SKILL_HARNESS_FILTER);
+  });
+  renderSkills();
+}
+
 function renderSkills() {
   document.getElementById('skills-sub').textContent =
     `Role: ${STATE.persona.active.title} · Stack signals: [${(STATE.stack_signals || []).join(', ') || 'none'}]`;
+  const spendBadge = document.getElementById('skills-spend-badge');
+  if (spendBadge) {
+    const totalCost = Number(STATE.spend?.total_cost_usd || 0);
+    spendBadge.textContent = `$${totalCost.toFixed(2)} spend`;
+  }
   document.querySelectorAll('[data-skill-filter]').forEach(b => {
     b.classList.toggle('active-filter', b.getAttribute('data-skill-filter') === SKILL_FILTER);
   });
@@ -1438,6 +1569,82 @@ function renderSkills() {
       `;
     }).join('')
     : '<div class="dark-window muted">No skills match the selected filter.</div>';
+
+  const userSkillsEl = document.getElementById('user-skills-list');
+  if (userSkillsEl) {
+    const uSkills = STATE.user_skills || [];
+    const harnesses = SKILL_HARNESS_FILTER === 'all' ? ['claude', 'gemini', 'antigravity', 'codex'] : [SKILL_HARNESS_FILTER];
+    userSkillsEl.innerHTML = uSkills.length
+      ? uSkills.map(sk => `
+        <div class="glass-sub" style="padding:8px 10px;border-radius:10px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+          <div>
+            <strong style="color:#F4F7FB">${escapeHtml(sk.name)}</strong>
+            ${sk.description ? `<div class="muted" style="font-size:11.5px">${escapeHtml(sk.description)}</div>` : ''}
+          </div>
+          <div style="display:flex;gap:4px;flex-wrap:wrap">
+            ${harnesses.map(h => {
+              const on = sk.harnesses?.[h] !== false;
+              return `<button class="btn ${on ? 'primary' : ''}" style="padding:3px 7px;font-size:11px" type="button" onclick="toggleSkillHarness('${escapeAttr(sk.name)}','${h}',${!on})">${h}: ${on ? 'ON' : 'OFF'}</button>`;
+            }).join('')}
+          </div>
+        </div>
+      `).join('')
+      : '<div class="muted" style="font-size:12px">No custom user skills yet. Add one above to sync across harnesses &amp; MCP prompts.</div>';
+  }
+
+  const userAgentsEl = document.getElementById('user-agents-list');
+  if (userAgentsEl) {
+    const agents = STATE.user_agents || [];
+    userAgentsEl.innerHTML = agents.length
+      ? agents.map(a => `
+        <div class="glass-sub" style="padding:8px 10px;border-radius:10px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+          <div>
+            <strong style="color:#F4F7FB">${escapeHtml(a.name)}</strong>
+            <span class="pill accent" style="margin-left:6px">${escapeHtml(a.department)}</span>
+            <div class="muted" style="font-size:11.5px">${escapeHtml(a.role || '')}</div>
+          </div>
+          <span class="tag">${escapeHtml(a.preferred_harness)}${a.signoff_required ? ' · signoff' : ''}</span>
+        </div>
+      `).join('')
+      : '<div class="muted" style="font-size:12px">No department agent profiles found.</div>';
+  }
+}
+
+async function addUserSkillFromUi() {
+  const name = (document.getElementById('user-skill-name')?.value || '').trim();
+  const content = (document.getElementById('user-skill-content')?.value || '').trim();
+  if (!name) return toast('Enter a skill name');
+  await api('/api/skills/library', {
+    method: 'POST',
+    body: JSON.stringify({ name, content: content || `# ${name}\n` })
+  });
+  document.getElementById('user-skill-name').value = '';
+  document.getElementById('user-skill-content').value = '';
+  toast(`Added skill ${name}`);
+  refreshState();
+}
+
+async function toggleSkillHarness(name, harness, enabled) {
+  await api('/api/skills/library', {
+    method: 'POST',
+    body: JSON.stringify({ action: 'toggle', name, harness, enabled })
+  });
+  toast(`${name} (${harness}): ${enabled ? 'ON' : 'OFF'}`);
+  refreshState();
+}
+
+async function createAgentProfileFromUi() {
+  const name = (document.getElementById('agent-prof-name')?.value || '').trim();
+  if (!name) return toast('Enter an agent id');
+  const department = document.getElementById('agent-prof-dept')?.value || 'software-house';
+  const preferred_harness = document.getElementById('agent-prof-harness')?.value || 'claude';
+  await api('/api/agents/profiles', {
+    method: 'POST',
+    body: JSON.stringify({ name, role: name, department, preferred_harness })
+  });
+  document.getElementById('agent-prof-name').value = '';
+  toast(`Saved agent ${name}`);
+  refreshState();
 }
 
 async function installSkill(id, btn) {
@@ -1482,6 +1689,8 @@ async function submitTicket(copyAfter) {
       priority: document.getElementById('tk-prio').value,
       external_ref: document.getElementById('tk-ext').value,
       harness: document.getElementById('tk-harness').value,
+      department: document.getElementById('tk-dept')?.value || 'software-house',
+      design_signoff: document.getElementById('tk-signoff')?.value || 'not_required',
       repos,
       description: document.getElementById('tk-desc').value
     })
@@ -1508,8 +1717,25 @@ function openTicketDetail(id) {
   document.getElementById('det-harness').value = t.harness || '';
   document.getElementById('det-wt').value = t.worktree || '';
   document.getElementById('det-proof').value = t.proof_slug || '';
+  if (document.getElementById('det-dept')) document.getElementById('det-dept').value = t.department || 'software-house';
+  if (document.getElementById('det-signoff')) document.getElementById('det-signoff').value = t.design_signoff || 'not_required';
+  const approveBtn = document.getElementById('det-approve-signoff-btn');
+  if (approveBtn) approveBtn.style.display = t.design_signoff === 'pending' ? 'inline-flex' : 'none';
   document.getElementById('det-desc').value = t.description || '';
   openModal('detail-modal');
+}
+
+async function approveTicketSignoff() {
+  if (!ACTIVE_TICKET_ID) return;
+  await api(`/api/tickets/${encodeURIComponent(ACTIVE_TICKET_ID)}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ enclave: CURRENT_ENCLAVE, design_signoff: 'approved' })
+  });
+  if (document.getElementById('det-signoff')) document.getElementById('det-signoff').value = 'approved';
+  const approveBtn = document.getElementById('det-approve-signoff-btn');
+  if (approveBtn) approveBtn.style.display = 'none';
+  toast(`Design sign-off approved for ${ACTIVE_TICKET_ID}`);
+  refreshState();
 }
 
 async function saveTicketDetail() {
@@ -1522,6 +1748,8 @@ async function saveTicketDetail() {
       harness: document.getElementById('det-harness').value,
       worktree: document.getElementById('det-wt').value,
       proof_slug: document.getElementById('det-proof').value,
+      department: document.getElementById('det-dept')?.value || 'software-house',
+      design_signoff: document.getElementById('det-signoff')?.value || 'not_required',
       description: document.getElementById('det-desc').value
     })
   });
@@ -1571,11 +1799,52 @@ async function removeCol(id) {
   refreshState();
 }
 
+function switchBrainDocTab(doc, btn) {
+  ACTIVE_BRAIN_DOC = doc === 'design' ? 'design' : 'decisions';
+  document.querySelectorAll('[data-brain-tab]').forEach(b => {
+    b.classList.toggle('active-filter', b.getAttribute('data-brain-tab') === ACTIVE_BRAIN_DOC);
+  });
+  const decEl = document.getElementById('brain-decisions');
+  const desEl = document.getElementById('brain-design');
+  if (decEl) decEl.style.display = ACTIVE_BRAIN_DOC === 'decisions' ? 'block' : 'none';
+  if (desEl) desEl.style.display = ACTIVE_BRAIN_DOC === 'design' ? 'block' : 'none';
+}
+
+async function rememberFactFromUi() {
+  const tag = document.getElementById('brain-remember-tag')?.value || 'note';
+  const input = document.getElementById('brain-remember-text');
+  const text = (input?.value || '').trim();
+  if (!text) return toast('Enter a fact to remember');
+  const res = await api('/api/brain/remember', {
+    method: 'POST',
+    body: JSON.stringify({ enclave: CURRENT_ENCLAVE, tag, text, source_harness: 'ui' })
+  });
+  if (input) input.value = '';
+  toast(`Remembered [${res.tag}] in ${res.file}`);
+  refreshState();
+}
+
+async function searchBrainFromUi() {
+  const q = (document.getElementById('brain-search-input')?.value || '').trim();
+  const outEl = document.getElementById('brain-search-results');
+  if (!q) {
+    if (outEl) outEl.textContent = '';
+    return;
+  }
+  const res = await api(`/api/brain/search?enclave=${encodeURIComponent(CURRENT_ENCLAVE)}&q=${encodeURIComponent(q)}`);
+  if (outEl) {
+    outEl.innerHTML = (res.matches || []).length
+      ? res.matches.map(m => `<div><strong>${escapeHtml(m.file)}:${m.line}</strong> ${escapeHtml(m.text)}</div>`).join('')
+      : `No matches in ${escapeHtml(CURRENT_ENCLAVE)} for "${escapeHtml(q)}".`;
+  }
+}
+
 function renderBrain() {
   const activeId = document.activeElement?.id || '';
   const b = STATE.brain || {};
   if (!activeId.startsWith('brain-')) {
     document.getElementById('brain-decisions').value = b.decisions || '';
+    if (document.getElementById('brain-design')) document.getElementById('brain-design').value = b.design || '';
     document.getElementById('brain-glossary').value = b.glossary || '';
     document.getElementById('brain-conventions').value = b.conventions || '';
   }
@@ -1646,13 +1915,14 @@ async function saveBrain() {
   btn.disabled = true;
   try {
     const decisions = document.getElementById('brain-decisions').value;
+    const design = document.getElementById('brain-design')?.value ?? '';
     const glossary = document.getElementById('brain-glossary').value;
     const conventions = document.getElementById('brain-conventions').value;
     await api(`/api/brain/${encodeURIComponent(CURRENT_ENCLAVE)}`, {
       method: 'POST',
-      body: JSON.stringify({ decisions, glossary, conventions })
+      body: JSON.stringify({ decisions, design, glossary, conventions })
     });
-    if (STATE) STATE.brain = { decisions, glossary, conventions };
+    if (STATE) STATE.brain = { ...STATE.brain, decisions, design, glossary, conventions };
     toast('Enclave Brain saved');
   } catch (e) {
     toast(e.message);

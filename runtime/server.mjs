@@ -62,7 +62,17 @@ import {
   listSessions,
   promoteSessionToTicket,
   smartIntakeTicket,
-  listEnclaveHistory
+  listEnclaveHistory,
+  rememberBrainFact,
+  searchBrainMemory,
+  listUserSkills,
+  addUserSkill,
+  toggleUserSkill,
+  loadUserAgents,
+  createUserAgent,
+  getSpendStatus,
+  recordSpendEntry,
+  setEnclaveBudget
 } from "./store.mjs";
 import { refreshOsRuntime } from "./installer_core.mjs";
 
@@ -586,6 +596,7 @@ export function createControlPlaneServer({ defaultCwd = process.cwd(), browseFol
         const encDir = getEnclaveDir(activeEnclave);
         const brain = {
           decisions: fs.existsSync(path.join(encDir, "decisions.md")) ? fs.readFileSync(path.join(encDir, "decisions.md"), "utf8") : "",
+          design: fs.existsSync(path.join(encDir, "design.md")) ? fs.readFileSync(path.join(encDir, "design.md"), "utf8") : "",
           glossary: fs.existsSync(path.join(encDir, "glossary.md")) ? fs.readFileSync(path.join(encDir, "glossary.md"), "utf8") : "",
           conventions: fs.existsSync(path.join(encDir, "conventions.md")) ? fs.readFileSync(path.join(encDir, "conventions.md"), "utf8") : "",
           history: listEnclaveHistory(activeEnclave, 15),
@@ -604,6 +615,9 @@ export function createControlPlaneServer({ defaultCwd = process.cwd(), browseFol
           stack_signals: scan.signals,
           topology: scan.topology,
           skills,
+          user_skills: listUserSkills(),
+          user_agents: loadUserAgents(),
+          spend: getSpendStatus({ enclave: activeEnclave, repoDir: scanDir }),
           board: getBoard(activeEnclave),
           tickets: listTickets(activeEnclave),
           brain,
@@ -822,6 +836,85 @@ export function createControlPlaneServer({ defaultCwd = process.cwd(), browseFol
         }
       }
 
+      if (req.method === "POST" && pathname === "/api/brain/remember") {
+        const body = await readBody(req);
+        const enc = assertSafePathSegment(body.enclave || "default", "enclave name");
+        const out = rememberBrainFact({
+          enclave: enc,
+          tag: body.tag || "note",
+          text: body.text || body.fact || "",
+          sourceHarness: body.source_harness || "ui"
+        });
+        broadcastSse("state-changed", { source: "brain", enclave: enc, ts: Date.now() });
+        return sendJson(res, 201, out);
+      }
+
+      if (req.method === "GET" && pathname === "/api/brain/search") {
+        const enc = assertSafePathSegment(url.searchParams.get("enclave") || "default", "enclave name");
+        const query = url.searchParams.get("q") || "";
+        return sendJson(res, 200, searchBrainMemory({ enclave: enc, query }));
+      }
+
+      if (pathname === "/api/skills/library") {
+        if (req.method === "GET") {
+          return sendJson(res, 200, { ok: true, skills: listUserSkills() });
+        }
+        if (req.method === "POST") {
+          const body = await readBody(req);
+          const out = body.action === "toggle"
+            ? toggleUserSkill({ name: body.name, harness: body.harness || "all", enabled: Boolean(body.enabled) })
+            : addUserSkill({ name: body.name, content: body.content || "", description: body.description || "" });
+          broadcastSse("state-changed", { source: "skills", ts: Date.now() });
+          return sendJson(res, 200, out);
+        }
+      }
+
+      if (pathname === "/api/agents/profiles") {
+        if (req.method === "GET") {
+          return sendJson(res, 200, { ok: true, agents: loadUserAgents() });
+        }
+        if (req.method === "POST") {
+          const body = await readBody(req);
+          const agent = createUserAgent(body);
+          broadcastSse("state-changed", { source: "agents", ts: Date.now() });
+          return sendJson(res, 201, { ok: true, agent });
+        }
+      }
+
+      if (pathname === "/api/spend") {
+        if (req.method === "GET") {
+          const enc = assertSafePathSegment(url.searchParams.get("enclave") || "default", "enclave name");
+          const wsEnc = resolveEnclaveWorkspace(enc, defaultCwd);
+          return sendJson(res, 200, { ok: true, ...getSpendStatus({ enclave: enc, repoDir: wsEnc.workspace_path || defaultCwd }) });
+        }
+        if (req.method === "POST") {
+          const body = await readBody(req);
+          const enc = assertSafePathSegment(body.enclave || "default", "enclave name");
+          if (body.action === "cap") {
+            const budget = setEnclaveBudget({
+              enclave: enc,
+              cap_usd: body.cap_usd,
+              department_caps: body.department_caps
+            });
+            broadcastSse("state-changed", { source: "spend", enclave: enc, ts: Date.now() });
+            return sendJson(res, 200, { ok: true, budget });
+          }
+          const wsEnc = resolveEnclaveWorkspace(enc, defaultCwd);
+          const entry = recordSpendEntry({
+            enclave: enc,
+            repoDir: wsEnc.workspace_path || defaultCwd,
+            department: body.department || "orchestration",
+            harness: body.harness || "ui",
+            duration_ms: Number(body.duration_ms || 0),
+            cost_usd: Number(body.cost_usd || 0),
+            ticket_id: body.ticket_id || "",
+            note: body.note || ""
+          });
+          broadcastSse("state-changed", { source: "spend", enclave: enc, ts: Date.now() });
+          return sendJson(res, 201, { ok: true, entry });
+        }
+      }
+
       if (req.method === "POST" && pathname.startsWith("/api/brain/") && pathname.endsWith("/distill")) {
         const enc = decodeURIComponent(pathname.slice("/api/brain/".length, -"/distill".length));
         const wsEnc = resolveEnclaveWorkspace(enc, defaultCwd);
@@ -836,6 +929,7 @@ export function createControlPlaneServer({ defaultCwd = process.cwd(), browseFol
         const dir = getEnclaveDir(enc);
         fs.mkdirSync(dir, { recursive: true });
         if (typeof body.decisions === "string") fs.writeFileSync(path.join(dir, "decisions.md"), body.decisions, "utf8");
+        if (typeof body.design === "string") fs.writeFileSync(path.join(dir, "design.md"), body.design, "utf8");
         if (typeof body.glossary === "string") fs.writeFileSync(path.join(dir, "glossary.md"), body.glossary, "utf8");
         if (typeof body.conventions === "string") fs.writeFileSync(path.join(dir, "conventions.md"), body.conventions, "utf8");
         broadcastSse("state-changed", { source: "brain", enclave: enc, ts: Date.now() });
