@@ -15,13 +15,17 @@ import {
   getBoard,
   getEnclaveDir,
   getOsVersion,
+  getSpendStatus,
   listTickets,
+  listUserSkills,
   loadLatestHandoff,
   loadWorkspaces,
   readJsonSafe,
   redactSecrets,
+  rememberBrainFact,
   resolveEnclaveWorkspace,
   resolveWorkspace,
+  searchBrainMemory,
   updateTicket
 } from "./store.mjs";
 
@@ -71,6 +75,8 @@ export const MCP_TOOLS = [
         title: { type: "string" },
         priority: { type: "string", enum: ["P1", "P2", "P3"] },
         column: { type: "string" },
+        department: { type: "string", enum: ["orchestration", "design-house", "software-house"] },
+        design_signoff: { type: "string", enum: ["not_required", "pending", "approved"] },
         description: { type: "string" },
         repos: { type: "array", items: { type: "string" } }
       }
@@ -78,7 +84,7 @@ export const MCP_TOOLS = [
   },
   {
     name: "loopcraft_ticket_update",
-    description: "Update a ticket's column, priority, title, description, or proof_slug.",
+    description: "Update a ticket's column, priority, department, design_signoff, title, description, or proof_slug.",
     inputSchema: {
       type: "object",
       required: ["id"],
@@ -88,6 +94,8 @@ export const MCP_TOOLS = [
         column: { type: "string" },
         title: { type: "string" },
         priority: { type: "string", enum: ["P1", "P2", "P3"] },
+        department: { type: "string", enum: ["orchestration", "design-house", "software-house"] },
+        design_signoff: { type: "string", enum: ["not_required", "pending", "approved"] },
         description: { type: "string" },
         proof_slug: { type: "string" }
       }
@@ -122,6 +130,43 @@ export const MCP_TOOLS = [
   {
     name: "loopcraft_verify_status",
     description: "Read-only status of the latest verify.sh run (.loop/artifacts/last_verify.json and security summary).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        enclave: { type: "string" },
+        repo_dir: { type: "string" }
+      }
+    }
+  },
+  {
+    name: "loopcraft_brain_remember",
+    description: "Append a durable secret-redacted fact into enclave decisions.md or design.md.",
+    inputSchema: {
+      type: "object",
+      required: ["text"],
+      properties: {
+        enclave: { type: "string" },
+        tag: { type: "string", enum: ["design", "arch", "blocker", "note"] },
+        text: { type: "string" },
+        source_harness: { type: "string" }
+      }
+    }
+  },
+  {
+    name: "loopcraft_brain_search",
+    description: "Search enclave decisions.md, design.md, glossary.md, and conventions.md.",
+    inputSchema: {
+      type: "object",
+      required: ["query"],
+      properties: {
+        enclave: { type: "string" },
+        query: { type: "string" }
+      }
+    }
+  },
+  {
+    name: "loopcraft_spend_status",
+    description: "Read local run & spend ledger status (.loop/spend.jsonl) and enclave/department budget caps.",
     inputSchema: {
       type: "object",
       properties: {
@@ -215,6 +260,8 @@ const TOOL_HANDLERS = {
       title: String(args.title).trim(),
       priority: args.priority || "P2",
       column: args.column || "ready-for-dev",
+      department: args.department || "",
+      design_signoff: args.design_signoff || "not_required",
       description: args.description || "",
       repos: Array.isArray(args.repos) ? args.repos : [],
       initiated_by: args.initiated_by || "mcp"
@@ -226,7 +273,7 @@ const TOOL_HANDLERS = {
     const enc = resolveTargetEnclave(args, cwd);
     const id = assertSafePathSegment(String(args?.id || "").trim(), "ticket id");
     const patch = {};
-    for (const k of ["column", "title", "priority", "description", "proof_slug"]) {
+    for (const k of ["column", "title", "priority", "department", "design_signoff", "description", "proof_slug"]) {
       if (args[k] !== undefined) patch[k] = args[k];
     }
     const updated = updateTicket(enc, id, patch);
@@ -267,6 +314,27 @@ const TOOL_HANDLERS = {
       last_verify: readJsonSafe(lastVerifyPath, null),
       security_summary: readJsonSafe(secSummaryPath, null)
     };
+  },
+
+  loopcraft_brain_remember: (args, { cwd }) => {
+    const enc = resolveTargetEnclave(args, cwd);
+    return rememberBrainFact({
+      enclave: enc,
+      tag: args?.tag || "note",
+      text: args?.text || "",
+      sourceHarness: args?.source_harness || "mcp"
+    });
+  },
+
+  loopcraft_brain_search: (args, { cwd }) => {
+    const enc = resolveTargetEnclave(args, cwd);
+    return searchBrainMemory({ enclave: enc, query: args?.query || "" });
+  },
+
+  loopcraft_spend_status: (args, { cwd }) => {
+    const enc = resolveTargetEnclave(args, cwd);
+    const ws = resolveEnclaveWorkspace(enc, cwd);
+    return getSpendStatus({ enclave: enc, repoDir: args?.repo_dir || ws.workspace_path || cwd });
   }
 };
 
@@ -286,6 +354,11 @@ function listMcpResources() {
           mimeType: "text/markdown"
         },
         {
+          uri: `loopcraft://enclave/${safeEnc}/design.md`,
+          name: `${safeEnc} Design Tokens & Visual Decisions`,
+          mimeType: "text/markdown"
+        },
+        {
           uri: `loopcraft://enclave/${safeEnc}/handoff.md`,
           name: `${safeEnc} Session CV Handoff`,
           mimeType: "text/markdown"
@@ -297,7 +370,7 @@ function listMcpResources() {
 }
 
 function readMcpResource(uri) {
-  const match = String(uri || "").match(/^loopcraft:\/\/enclave\/([^/]+)\/(decisions\.md|handoff\.md)$/);
+  const match = String(uri || "").match(/^loopcraft:\/\/enclave\/([^/]+)\/(decisions\.md|design\.md|handoff\.md)$/);
   if (!match) {
     throw new Error(`Unsupported or unsafe MCP resource URI: '${uri}'`);
   }
@@ -313,6 +386,32 @@ function readMcpResource(uri) {
   }
   return {
     contents: [{ uri, mimeType: "text/markdown", text }]
+  };
+}
+
+function listMcpPrompts() {
+  return listUserSkills().map(sk => ({
+    name: sk.name,
+    description: sk.description,
+    arguments: [
+      { name: "context", description: "Optional task context", required: false }
+    ]
+  }));
+}
+
+function getMcpPrompt(name, args = {}) {
+  const safeName = assertSafePathSegment(String(name || "").trim().toLowerCase(), "prompt name");
+  const sk = listUserSkills().find(s => s.name === safeName);
+  if (!sk) throw new Error(`Prompt/skill '${name}' not found.`);
+  const extra = args?.context ? `\n\nContext: ${redactSecrets(String(args.context))}` : "";
+  return {
+    description: sk.description,
+    messages: [
+      {
+        role: "user",
+        content: { type: "text", text: `${sk.content.trim()}${extra}` }
+      }
+    ]
   };
 }
 
@@ -333,7 +432,7 @@ export function handleMcpMessage(msg, { cwd = process.cwd() } = {}) {
         id,
         result: {
           protocolVersion: PROTOCOL_VERSION,
-          capabilities: { tools: {}, resources: {} },
+          capabilities: { tools: {}, resources: {}, prompts: {} },
           serverInfo: { name: "loopcraft-ol", version: getOsVersion() }
         }
       };
@@ -372,6 +471,16 @@ export function handleMcpMessage(msg, { cwd = process.cwd() } = {}) {
         return { jsonrpc: "2.0", id, result: readMcpResource(uri) };
       } catch (resErr) {
         return { jsonrpc: "2.0", id, error: { code: -32602, message: redactSecrets(resErr.message) } };
+      }
+    }
+    if (method === "prompts/list") {
+      return { jsonrpc: "2.0", id, result: { prompts: listMcpPrompts() } };
+    }
+    if (method === "prompts/get") {
+      try {
+        return { jsonrpc: "2.0", id, result: getMcpPrompt(msg.params?.name, msg.params?.arguments) };
+      } catch (pErr) {
+        return { jsonrpc: "2.0", id, error: { code: -32602, message: redactSecrets(pErr.message) } };
       }
     }
     return { jsonrpc: "2.0", id, error: { code: -32601, message: `Method not found: '${method}'` } };

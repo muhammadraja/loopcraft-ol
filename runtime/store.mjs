@@ -834,6 +834,10 @@ export function ensureEnclaveScaffold(name, options = {}) {
   if (!fs.existsSync(dec)) {
     fs.writeFileSync(dec, `# Architectural Decisions — Enclave: ${name}\n\n<!-- Durable 'why' ADRs only. -->\n`, "utf8");
   }
+  const des = path.join(dir, "design.md");
+  if (!fs.existsSync(des)) {
+    fs.writeFileSync(des, `# Design Tokens & Visual Decisions — Enclave: ${name}\n\n<!-- Curated visual direction, tokens, and approved UI specs. -->\n`, "utf8");
+  }
   const gloss = path.join(dir, "glossary.md");
   if (!fs.existsSync(gloss)) {
     fs.writeFileSync(gloss, `# Domain Glossary — Enclave: ${name}\n\n`, "utf8");
@@ -1130,6 +1134,13 @@ export function createTicket(enclaveName, input) {
   const resolvedHarness = input.harness ? normalizeHarness(input.harness, { fallback: String(input.harness || "").trim() }) : "";
   const resolvedInitiatedBy = normalizeHarness(input.initiated_by || resolvedHarness || "", { fallback: "" });
 
+  const validDepts = new Set(["orchestration", "design-house", "software-house"]);
+  const validSignoffs = new Set(["not_required", "pending", "approved"]);
+  const rawDept = String(input.department || "").trim().toLowerCase();
+  const department = validDepts.has(rawDept) ? rawDept : "";
+  const rawSignoff = String(input.design_signoff || "").trim().toLowerCase();
+  const designSignoff = validSignoffs.has(rawSignoff) ? rawSignoff : "not_required";
+
   const ticket = {
     id,
     enclave: enc,
@@ -1140,6 +1151,8 @@ export function createTicket(enclaveName, input) {
     stage: chosenCol.stage,
     priority: input.priority || "P2",
     type: input.type || "feature",
+    department,
+    design_signoff: designSignoff,
     external_ref: String(input.external_ref || "").trim(),
     repos: Array.isArray(input.repos) ? input.repos : [],
     worktree: String(input.worktree || "").trim(),
@@ -1170,11 +1183,29 @@ export function updateTicket(enclaveName, ticketId, patch) {
   if (!ticket) throw new Error(`Ticket '${ticketId}' not found in enclave '${enc}'.`);
 
   const prevStage = ticket.stage;
+  if (patch.department !== undefined) {
+    const rawDept = String(patch.department || "").trim().toLowerCase();
+    ticket.department = ["orchestration", "design-house", "software-house"].includes(rawDept) ? rawDept : "";
+  }
+  if (patch.design_signoff !== undefined) {
+    const rawSo = String(patch.design_signoff || "").trim().toLowerCase();
+    if (["not_required", "pending", "approved"].includes(rawSo)) ticket.design_signoff = rawSo;
+  }
+
   if (patch.column) {
     const col = board.columns.find(
       c => c.id === patch.column || c.title.toLowerCase() === String(patch.column).toLowerCase() || c.stage === patch.column
     );
     if (!col) throw new Error(`Column '${patch.column}' not found on board.`);
+    const gatedStages = new Set(["active", "gate", "done"]);
+    if (
+      !patch.force &&
+      ticket.department === "software-house" &&
+      ticket.design_signoff === "pending" &&
+      gatedStages.has(col.stage)
+    ) {
+      throw new Error(`Design sign-off required before advancing software-house ticket '${ticket.id}' to '${col.title}'. Approve design_signoff first.`);
+    }
     ticket.column = col.id;
     ticket.column_title = col.title;
     ticket.stage = col.stage;
@@ -2805,4 +2836,305 @@ export function computeDashboardMetrics(enclaveName = "", opts = {}) {
       total_sessions: telemetry.sessions.length
     }
   };
+}
+
+// ── Live Cross-Tool Brain Memory (decisions.md + design.md) ─────────────────
+export function rememberBrainFact({ enclave = "default", tag = "note", text = "", sourceHarness = "" } = {}) {
+  const enc = assertSafePathSegment(enclave && enclave !== "unbound" ? enclave : "default", "enclave name");
+  const dir = ensureEnclaveScaffold(enc);
+  const cleanTag = ["design", "arch", "blocker", "note"].includes(String(tag || "").trim().toLowerCase())
+    ? String(tag).trim().toLowerCase()
+    : "note";
+  const scrubbed = redactSecrets(String(text || "").trim());
+  if (!scrubbed) throw new Error("Fact text is required.");
+
+  const targetFile = cleanTag === "design" ? "design.md" : "decisions.md";
+  const filePath = path.join(dir, targetFile);
+  const existing = fs.existsSync(filePath) ? fs.readFileSync(filePath, "utf8") : "";
+  const today = new Date().toISOString().slice(0, 10);
+  const harnessLabel = normalizeHarness(sourceHarness, { fallback: "" }) || "cli";
+  const line = `- [${today}] [${cleanTag}] (${harnessLabel}) ${scrubbed}`;
+
+  if (existing.includes(scrubbed)) {
+    return { ok: true, enclave: enc, tag: cleanTag, file: targetFile, path: filePath, added: false, entry: line };
+  }
+  const next = (existing.trimEnd() ? existing.trimEnd() + "\n" : "") + line + "\n";
+  fs.writeFileSync(filePath, next, "utf8");
+  return { ok: true, enclave: enc, tag: cleanTag, file: targetFile, path: filePath, added: true, entry: line };
+}
+
+export function searchBrainMemory({ enclave = "default", query = "" } = {}) {
+  const enc = assertSafePathSegment(enclave && enclave !== "unbound" ? enclave : "default", "enclave name");
+  const dir = ensureEnclaveScaffold(enc);
+  const q = String(query || "").trim().toLowerCase();
+  const files = ["decisions.md", "design.md", "glossary.md", "conventions.md"];
+  const matches = [];
+  for (const fname of files) {
+    const fpath = path.join(dir, fname);
+    if (!fs.existsSync(fpath)) continue;
+    const lines = fs.readFileSync(fpath, "utf8").split(/\r?\n/);
+    lines.forEach((line, idx) => {
+      const trimmed = line.trim();
+      if (!trimmed || trimmed.startsWith("<!--")) return;
+      if (!q || trimmed.toLowerCase().includes(q)) {
+        matches.push({ file: fname, line: idx + 1, text: redactSecrets(trimmed) });
+      }
+    });
+  }
+  return { ok: true, enclave: enc, query, count: matches.length, matches: matches.slice(0, 40) };
+}
+
+// ── Central Skill Library & Per-Harness Toggles ─────────────────────────────
+export function getUserSkillsDir() {
+  return path.join(getUserHome(), "skills");
+}
+
+export function getUserSkillsConfigPath() {
+  return path.join(getUserHome(), "skills-config.json");
+}
+
+function loadSkillsToggleConfig() {
+  const doc = readJsonSafe(getUserSkillsConfigPath(), { toggles: {} });
+  return doc && typeof doc.toggles === "object" ? doc : { toggles: {} };
+}
+
+export function listUserSkills() {
+  const dir = getUserSkillsDir();
+  ensureDir(dir);
+  const cfg = loadSkillsToggleConfig();
+  const entries = fs.readdirSync(dir, { withFileTypes: true })
+    .filter(e => e.isFile() && e.name.endsWith(".md"))
+    .sort((a, b) => a.name.localeCompare(b.name));
+
+  return entries.map(e => {
+    const name = e.name.slice(0, -3);
+    const fullPath = path.join(dir, e.name);
+    const content = redactSecrets(fs.readFileSync(fullPath, "utf8"));
+    const firstNonHeading = content.split(/\r?\n/).map(l => l.trim()).find(l => l && !l.startsWith("#")) || "";
+    const savedToggles = cfg.toggles?.[name] || {};
+    const harnesses = {};
+    for (const hId of Object.keys(HARNESS_SPECS)) {
+      harnesses[hId] = savedToggles[hId] !== undefined ? Boolean(savedToggles[hId]) : true;
+    }
+    return {
+      name,
+      path: fullPath,
+      description: firstNonHeading.slice(0, 140) || `User skill '${name}'`,
+      harnesses,
+      content
+    };
+  });
+}
+
+export function syncUserSkillsToHarnesses() {
+  const skills = listUserSkills();
+  const h = getHome();
+  const targetMap = {
+    antigravity: path.join(h, ".agents", "skills"),
+    gemini: path.join(h, ".gemini", "config", "skills"),
+    claude: path.join(h, ".claude", "skills"),
+    codex: path.join(h, ".codex", "skills")
+  };
+  const synced = [];
+  for (const sk of skills) {
+    for (const [hId, rootDir] of Object.entries(targetMap)) {
+      const skillDir = path.join(rootDir, `lc-user-${sk.name}`);
+      if (sk.harnesses[hId]) {
+        ensureDir(skillDir);
+        fs.writeFileSync(path.join(skillDir, "SKILL.md"), sk.content, "utf8");
+        synced.push({ skill: sk.name, harness: hId, action: "enabled", path: skillDir });
+      } else if (fs.existsSync(skillDir)) {
+        fs.rmSync(skillDir, { recursive: true, force: true });
+        synced.push({ skill: sk.name, harness: hId, action: "disabled", path: skillDir });
+      }
+    }
+  }
+  return synced;
+}
+
+export function addUserSkill({ name, content = "", description = "" } = {}) {
+  const safeName = assertSafePathSegment(String(name || "").trim().toLowerCase(), "skill name");
+  const dir = getUserSkillsDir();
+  ensureDir(dir);
+  const body = redactSecrets(String(content || "").trim())
+    || `# ${safeName}\n\n${redactSecrets(String(description || "Custom reusable LoopCraft workflow skill.").trim())}\n`;
+  const filePath = path.join(dir, `${safeName}.md`);
+  fs.writeFileSync(filePath, body.endsWith("\n") ? body : `${body}\n`, "utf8");
+
+  const cfg = loadSkillsToggleConfig();
+  if (!cfg.toggles[safeName]) {
+    cfg.toggles[safeName] = { claude: true, gemini: true, antigravity: true, codex: true };
+    writeJson(getUserSkillsConfigPath(), cfg);
+  }
+  syncUserSkillsToHarnesses();
+  return listUserSkills().find(s => s.name === safeName);
+}
+
+export function toggleUserSkill({ name, harness = "all", enabled = true } = {}) {
+  const safeName = assertSafePathSegment(String(name || "").trim().toLowerCase(), "skill name");
+  const skillPath = path.join(getUserSkillsDir(), `${safeName}.md`);
+  if (!fs.existsSync(skillPath)) throw new Error(`User skill '${safeName}' not found in ${getUserSkillsDir()}.`);
+
+  const cfg = loadSkillsToggleConfig();
+  const cur = cfg.toggles[safeName] || { claude: true, gemini: true, antigravity: true, codex: true };
+  const hTarget = String(harness || "all").trim().toLowerCase();
+  if (hTarget === "all") {
+    for (const hId of Object.keys(HARNESS_SPECS)) cur[hId] = Boolean(enabled);
+  } else if (HARNESS_SPECS[hTarget]) {
+    cur[hTarget] = Boolean(enabled);
+  } else {
+    throw new Error(`Unknown harness '${harness}'. Expected claude, gemini, antigravity, codex, or all.`);
+  }
+  cfg.toggles[safeName] = cur;
+  writeJson(getUserSkillsConfigPath(), cfg);
+  syncUserSkillsToHarnesses();
+  return listUserSkills().find(s => s.name === safeName);
+}
+
+// ── Department & Named Agent Profiles (~/.loopcraft/user/agents.json) ───────
+export function getUserAgentsPath() {
+  return path.join(getUserHome(), "agents.json");
+}
+
+export function loadUserAgents() {
+  const doc = readJsonSafe(getUserAgentsPath(), { version: "6.1", agents: [] });
+  return Array.isArray(doc?.agents) ? doc.agents : [];
+}
+
+export function createUserAgent({
+  name,
+  role = "Specialist Agent",
+  department = "orchestration",
+  preferred_harness = "claude",
+  enabled_skills = [],
+  signoff_required = false,
+  instructions = ""
+} = {}) {
+  const safeName = assertSafePathSegment(String(name || "").trim().toLowerCase(), "agent name");
+  const dept = ["orchestration", "design-house", "software-house"].includes(String(department || "").trim().toLowerCase())
+    ? String(department).trim().toLowerCase()
+    : "orchestration";
+  const prefHarness = HARNESS_SPECS[String(preferred_harness || "").trim().toLowerCase()]
+    ? String(preferred_harness).trim().toLowerCase()
+    : "claude";
+  const skillsList = Array.isArray(enabled_skills)
+    ? enabled_skills.map(s => String(s || "").trim()).filter(Boolean)
+    : [];
+
+  const agents = loadUserAgents().filter(a => a.name !== safeName);
+  const entry = {
+    name: safeName,
+    role: redactSecrets(String(role || "Specialist Agent").trim()),
+    department: dept,
+    preferred_harness: prefHarness,
+    enabled_skills: skillsList,
+    signoff_required: Boolean(signoff_required),
+    instructions: redactSecrets(String(instructions || "").trim()),
+    updated_at: new Date().toISOString()
+  };
+  agents.push(entry);
+  writeJson(getUserAgentsPath(), { version: "6.1", agents });
+  return entry;
+}
+
+// ── Local Spend & Run Ledger (.loop/spend.jsonl + budget.json) ───────────────
+export function getSpendLedgerPath(repoDir = process.cwd()) {
+  const baseRepo = canonicalPath(repoDir || process.cwd());
+  return path.join(baseRepo, ".loop", "spend.jsonl");
+}
+
+export function getEnclaveBudgetPath(enclave = "default") {
+  const enc = assertSafePathSegment(enclave && enclave !== "unbound" ? enclave : "default", "enclave name");
+  return path.join(getEnclaveDir(enc), "budget.json");
+}
+
+export function setEnclaveBudget({ enclave = "default", cap_usd = 0, department_caps = {} } = {}) {
+  const enc = assertSafePathSegment(enclave && enclave !== "unbound" ? enclave : "default", "enclave name");
+  ensureEnclaveScaffold(enc);
+  const capNum = Math.max(0, Number(cap_usd) || 0);
+  const deptCaps = {};
+  if (department_caps && typeof department_caps === "object") {
+    for (const [k, v] of Object.entries(department_caps)) {
+      if (["orchestration", "design-house", "software-house"].includes(k)) {
+        deptCaps[k] = Math.max(0, Number(v) || 0);
+      }
+    }
+  }
+  const doc = { enclave: enc, cap_usd: Number(capNum.toFixed(4)), department_caps: deptCaps, updated_at: new Date().toISOString() };
+  writeJson(getEnclaveBudgetPath(enc), doc);
+  return doc;
+}
+
+export function getSpendStatus({ enclave = "default", repoDir = process.cwd() } = {}) {
+  const enc = assertSafePathSegment(enclave && enclave !== "unbound" ? enclave : "default", "enclave name");
+  const ws = resolveEnclaveWorkspace(enc, repoDir);
+  const baseRepo = canonicalPath(repoDir || ws.workspace_path || process.cwd());
+  const ledgerPath = getSpendLedgerPath(baseRepo);
+  const budget = readJsonSafe(getEnclaveBudgetPath(enc), { enclave: enc, cap_usd: 0, department_caps: {} });
+
+  const entries = [];
+  if (fs.existsSync(ledgerPath)) {
+    for (const line of fs.readFileSync(ledgerPath, "utf8").split(/\r?\n/)) {
+      if (!line.trim()) continue;
+      try { entries.push(JSON.parse(line)); } catch {}
+    }
+  }
+  const filtered = entries.filter(e => !e.enclave || e.enclave === enc);
+  const byDepartment = { orchestration: 0, "design-house": 0, "software-house": 0 };
+  let totalUsd = 0;
+  let totalDurationMs = 0;
+  for (const e of filtered) {
+    const c = Number(e.cost_usd) || 0;
+    const d = Number(e.duration_ms) || 0;
+    totalUsd += c;
+    totalDurationMs += d;
+    const dept = byDepartment[e.department] !== undefined ? e.department : "orchestration";
+    byDepartment[dept] = Number((byDepartment[dept] + c).toFixed(4));
+  }
+  totalUsd = Number(totalUsd.toFixed(4));
+  const cap = Number(budget.cap_usd) || 0;
+  return {
+    enclave: enc,
+    ledger_path: ledgerPath,
+    run_count: filtered.length,
+    total_cost_usd: totalUsd,
+    total_duration_ms: totalDurationMs,
+    cap_usd: cap,
+    over_budget: cap > 0 && totalUsd > cap,
+    by_department: byDepartment,
+    department_caps: budget.department_caps || {},
+    recent: filtered.slice(-8).reverse()
+  };
+}
+
+export function recordSpendEntry({
+  enclave = "default",
+  repoDir = process.cwd(),
+  department = "orchestration",
+  harness = "cli",
+  duration_ms = 0,
+  cost_usd = 0,
+  ticket_id = "",
+  note = ""
+} = {}) {
+  const enc = assertSafePathSegment(enclave && enclave !== "unbound" ? enclave : "default", "enclave name");
+  const ws = resolveEnclaveWorkspace(enc, repoDir);
+  const baseRepo = canonicalPath(repoDir || ws.workspace_path || process.cwd());
+  const ledgerPath = getSpendLedgerPath(baseRepo);
+  ensureDir(path.dirname(ledgerPath));
+  const dept = ["orchestration", "design-house", "software-house"].includes(String(department || "").trim().toLowerCase())
+    ? String(department).trim().toLowerCase()
+    : "orchestration";
+  const entry = {
+    ts: new Date().toISOString(),
+    enclave: enc,
+    department: dept,
+    harness: normalizeHarness(harness, { fallback: "cli" }),
+    duration_ms: Math.max(0, Number(duration_ms) || 0),
+    cost_usd: Number(Math.max(0, Number(cost_usd) || 0).toFixed(4)),
+    ticket_id: ticket_id ? String(ticket_id).trim().toUpperCase() : "",
+    note: redactSecrets(String(note || "").trim())
+  };
+  fs.appendFileSync(ledgerPath, JSON.stringify(entry) + "\n", "utf8");
+  return { entry, status: getSpendStatus({ enclave: enc, repoDir: baseRepo }) };
 }

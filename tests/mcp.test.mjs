@@ -131,7 +131,7 @@ test("LOO-104: stdio MCP server tools, resources, Content-Length framing, secret
 
     const listed = await client.request("tools/list");
     const toolNames = listed.result.tools.map(t => t.name);
-    assert.equal(toolNames.length, 8);
+    assert.equal(toolNames.length, 11);
     for (const expected of [
       "loopcraft_context",
       "loopcraft_board_get",
@@ -140,7 +140,10 @@ test("LOO-104: stdio MCP server tools, resources, Content-Length framing, secret
       "loopcraft_ticket_update",
       "loopcraft_handoff_get",
       "loopcraft_handoff_create",
-      "loopcraft_verify_status"
+      "loopcraft_verify_status",
+      "loopcraft_brain_remember",
+      "loopcraft_brain_search",
+      "loopcraft_spend_status"
     ]) {
       assert.ok(toolNames.includes(expected), `Missing MCP tool ${expected}`);
     }
@@ -196,6 +199,30 @@ test("LOO-104: stdio MCP server tools, resources, Content-Length framing, secret
     // Resources list & read + redaction + unsafe URI rejection
     const resList = await client.request("resources/list");
     assert.ok(resList.result.resources.some(r => r.uri === `loopcraft://enclave/${enc}/decisions.md`));
+    assert.ok(resList.result.resources.some(r => r.uri === `loopcraft://enclave/${enc}/design.md`));
+
+    // Brain remember + search + spend status + prompts/list
+    const remRes = await client.request("tools/call", {
+      name: "loopcraft_brain_remember",
+      arguments: { enclave: enc, tag: "design", text: "Use frosted surface token" }
+    });
+    const remObj = JSON.parse(remRes.result.content[0].text);
+    assert.equal(remObj.file, "design.md");
+
+    const searchRes = await client.request("tools/call", {
+      name: "loopcraft_brain_search",
+      arguments: { enclave: enc, query: "frosted surface" }
+    });
+    assert.ok(JSON.parse(searchRes.result.content[0].text).matches.length >= 1);
+
+    const spendRes = await client.request("tools/call", {
+      name: "loopcraft_spend_status",
+      arguments: { enclave: enc }
+    });
+    assert.equal(JSON.parse(spendRes.result.content[0].text).enclave, enc);
+
+    const promptsRes = await client.request("prompts/list");
+    assert.ok(Array.isArray(promptsRes.result.prompts));
 
     const decRead = await client.request("resources/read", { uri: `loopcraft://enclave/${enc}/decisions.md` });
     assert.equal(decRead.result.contents[0].text.includes(leakedInDecision), false);

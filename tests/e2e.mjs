@@ -381,8 +381,18 @@ async function main() {
       const txt = document.getElementById("brain-handoff-preview")?.textContent || "";
       return txt.includes("LoopCraft Session CV Handoff") && txt.includes("Waiting on staging webhook review");
     });
+    // LOO-106: Brain remember + search
+    await page.locator("#brain-remember-tag").selectOption("design");
+    await page.locator("#brain-remember-text").fill("E2E frosted glass token rule");
+    await page.locator("#brain-remember-btn").click();
+    await page.locator("#brain-search-input").fill("frosted glass token");
+    await page.locator("#brain-search-btn").click();
+    await page.waitForFunction(() => {
+      const txt = document.getElementById("brain-search-results")?.textContent || "";
+      return txt.includes("design.md") && txt.includes("frosted glass token");
+    });
     assertZeroErrors("Journey 4 (Kanban Lifecycle, Proof & Distillation)");
-    results.push("PASS | Journey 4: Kanban Lifecycle -> Proof Viewer -> decisions.md, history.jsonl & Session CV Handoff");
+    results.push("PASS | Journey 4: Kanban Lifecycle -> Proof Viewer -> decisions.md, design.md, history.jsonl & Session CV Handoff");
 
     // ── Journey 5: AI Role Builder UI (Generate, Preview Skills, Save & Switch)
     await page.locator('.folder-nav [data-view="onboarding"]').click();
