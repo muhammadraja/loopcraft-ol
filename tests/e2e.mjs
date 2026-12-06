@@ -391,6 +391,27 @@ async function main() {
       const txt = document.getElementById("brain-search-results")?.textContent || "";
       return txt.includes("design.md") && txt.includes("frosted glass token");
     });
+    // LOO-109: Synaptic Constellation canvas, Graph|List toggle, inspector & Light|Dark toggle
+    const canvasDims = await page.evaluate(() => {
+      const c = document.getElementById("brain-constellation");
+      const r = c ? c.getBoundingClientRect() : { width: 0, height: 0 };
+      return { width: r.width, height: r.height };
+    });
+    assert.ok(canvasDims.width > 100 && canvasDims.height > 100, "Brain constellation canvas must have non-zero dimensions");
+
+    await page.locator("#brain-mode-list").click();
+    assert.equal(await page.locator("#brain-graph-panel").isVisible(), false);
+    await page.locator("#brain-mode-graph").click();
+    assert.equal(await page.locator("#brain-graph-panel").isVisible(), true);
+
+    await page.evaluate(() => selectBrainNodeById("hub:enclave"));
+    await page.locator("#brain-inspector.open").waitFor({ state: "visible" });
+
+    await page.locator("#brain-theme-light").click();
+    assert.equal(await page.evaluate(() => document.documentElement.getAttribute("data-theme")), "light");
+    await page.locator("#brain-theme-dark").click();
+    assert.equal(await page.evaluate(() => document.documentElement.getAttribute("data-theme")), "dark");
+
     assertZeroErrors("Journey 4 (Kanban Lifecycle, Proof & Distillation)");
     results.push("PASS | Journey 4: Kanban Lifecycle -> Proof Viewer -> decisions.md, design.md, history.jsonl & Session CV Handoff");
 
