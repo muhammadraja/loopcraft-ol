@@ -131,7 +131,7 @@ test("LOO-104: stdio MCP server tools, resources, Content-Length framing, secret
 
     const listed = await client.request("tools/list");
     const toolNames = listed.result.tools.map(t => t.name);
-    assert.equal(toolNames.length, 11);
+    assert.equal(toolNames.length, 12);
     for (const expected of [
       "loopcraft_context",
       "loopcraft_board_get",
@@ -143,7 +143,8 @@ test("LOO-104: stdio MCP server tools, resources, Content-Length framing, secret
       "loopcraft_verify_status",
       "loopcraft_brain_remember",
       "loopcraft_brain_search",
-      "loopcraft_spend_status"
+      "loopcraft_spend_status",
+      "loopcraft_media_concepts"
     ]) {
       assert.ok(toolNames.includes(expected), `Missing MCP tool ${expected}`);
     }
@@ -220,6 +221,13 @@ test("LOO-104: stdio MCP server tools, resources, Content-Length framing, secret
       arguments: { enclave: enc }
     });
     assert.equal(JSON.parse(spendRes.result.content[0].text).enclave, enc);
+
+    const mediaErrRes = await client.request("tools/call", {
+      name: "loopcraft_media_concepts",
+      arguments: { enclave: enc, slug: "loo-107", prompt: "Concept still", provider: "fal" }
+    });
+    assert.equal(mediaErrRes.result.isError, true);
+    assert.match(mediaErrRes.result.content[0].text, /FAL_KEY/i);
 
     const promptsRes = await client.request("prompts/list");
     assert.ok(Array.isArray(promptsRes.result.prompts));
