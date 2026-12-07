@@ -103,6 +103,7 @@ import {
 } from "./store.mjs";
 import { runHeadlessHarness } from "./harness_runner.mjs";
 import { renderMcpClientConfig, startMcpStdioServer } from "./mcp_server.mjs";
+import { generateMediaConcepts } from "./media_adapter.mjs";
 import {
   BUNDLED_SKILLS,
   getShimFiles,
@@ -1449,6 +1450,46 @@ function cmdSkill(args) {
   process.exit(1);
 }
 
+async function cmdMedia(args) {
+  const sub = args[0] || "concepts";
+  const { flags, positional } = parseFlags(args.slice(1));
+  const repoDir = flags.repo ? canonicalPath(flags.repo) : process.cwd();
+  const ws = resolveWorkspace(repoDir);
+  const enc = flags.enclave || (ws.enclave !== "unbound" ? ws.enclave : "default");
+
+  if (sub === "concepts") {
+    const slug = positional[0] || flags.slug || flags.ticket;
+    const prompt = flags.prompt || "";
+    if (!slug || !prompt) {
+      console.error("Usage: loopcraft media concepts <ticket-or-slug> --prompt \"...\" [--tier draft|final] [--provider fal|replicate] [--count 1] [--enclave <enc>] [--json]");
+      process.exit(1);
+    }
+    try {
+      const out = await generateMediaConcepts({
+        slug,
+        prompt,
+        tier: flags.tier || "draft",
+        provider: flags.provider || "fal",
+        count: flags.count ? Number(flags.count) : 1,
+        enclave: enc,
+        repoDir,
+        ticketId: flags.ticket || ""
+      });
+      if (flags.json) {
+        console.log(JSON.stringify(out, null, 2));
+      } else {
+        console.log(`Generated ${out.artifacts.length} ${out.tier} concept(s) via ${out.provider} (${out.model}) in ${out.artifacts_dir} (est=$${out.est_cost_usd.toFixed(4)})`);
+      }
+      return;
+    } catch (err) {
+      console.error(redactSecrets(err?.message || String(err)));
+      process.exit(1);
+    }
+  }
+  console.error("Usage: loopcraft media concepts <ticket-or-slug> --prompt \"...\" [--tier draft|final] [--provider fal|replicate]");
+  process.exit(1);
+}
+
 async function cmdAgent(args) {
   const sub = args[0] || "list";
   const { flags, positional } = parseFlags(args.slice(1));
@@ -1745,6 +1786,9 @@ if (!command) {
     case "spend":
       cmdSpend(rest);
       break;
+    case "media":
+      await cmdMedia(rest);
+      break;
     case "mcp":
       await cmdMcp(rest);
       break;
@@ -1772,6 +1816,7 @@ Usage:
   loopcraft skill <list|add|toggle> Manage central user skills & per-harness toggles
   loopcraft agent <list|create|run> Manage department agent profiles & run headless tasks
   loopcraft spend <status|log|cap> View or log local spend & duration ledger with budget caps
+  loopcraft media concepts <slug> Generate Design House concept stills (fal/replicate, env-only auth)
   loopcraft update [--check]     Check GitHub/npm for updates & apply safely
   loopcraft persona <show|add|use>
   loopcraft skills <list|install>

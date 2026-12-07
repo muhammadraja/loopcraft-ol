@@ -28,6 +28,7 @@ import {
   searchBrainMemory,
   updateTicket
 } from "./store.mjs";
+import { generateMediaConcepts } from "./media_adapter.mjs";
 
 const PROTOCOL_VERSION = "2024-11-05";
 
@@ -173,6 +174,24 @@ export const MCP_TOOLS = [
         enclave: { type: "string" },
         repo_dir: { type: "string" }
       }
+    }
+  },
+  {
+    name: "loopcraft_media_concepts",
+    description: "Generate Design House visual concepts via fal.ai or Replicate (env-only auth, draft/final cost tiers) into .loop/artifacts/concepts-<slug>/.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        slug: { type: "string" },
+        prompt: { type: "string" },
+        tier: { type: "string", enum: ["draft", "final"] },
+        provider: { type: "string", enum: ["fal", "replicate"] },
+        count: { type: "integer" },
+        enclave: { type: "string" },
+        ticket_id: { type: "string" },
+        repo_dir: { type: "string" }
+      },
+      required: ["slug", "prompt"]
     }
   }
 ];
@@ -335,6 +354,20 @@ const TOOL_HANDLERS = {
     const enc = resolveTargetEnclave(args, cwd);
     const ws = resolveEnclaveWorkspace(enc, cwd);
     return getSpendStatus({ enclave: enc, repoDir: args?.repo_dir || ws.workspace_path || cwd });
+  },
+  loopcraft_media_concepts: async (args, { cwd }) => {
+    const enc = resolveTargetEnclave(args, cwd);
+    const ws = resolveEnclaveWorkspace(enc, cwd);
+    return generateMediaConcepts({
+      slug: args?.slug,
+      prompt: args?.prompt,
+      tier: args?.tier || "draft",
+      provider: args?.provider || "fal",
+      count: args?.count || 1,
+      enclave: enc,
+      repoDir: args?.repo_dir || ws.workspace_path || cwd,
+      ticketId: args?.ticket_id || ""
+    });
   }
 };
 
@@ -415,7 +448,7 @@ function getMcpPrompt(name, args = {}) {
   };
 }
 
-export function handleMcpMessage(msg, { cwd = process.cwd() } = {}) {
+export async function handleMcpMessage(msg, { cwd = process.cwd() } = {}) {
   if (!msg || typeof msg !== "object") {
     return { jsonrpc: "2.0", id: null, error: { code: -32600, message: "Invalid JSON-RPC request" } };
   }
@@ -451,7 +484,7 @@ export function handleMcpMessage(msg, { cwd = process.cwd() } = {}) {
         return { jsonrpc: "2.0", id, error: { code: -32601, message: `Unknown tool: '${name}'` } };
       }
       try {
-        const result = handler(args, { cwd });
+        const result = await handler(args, { cwd });
         const text = redactSecrets(JSON.stringify(result, null, 2));
         return { jsonrpc: "2.0", id, result: { content: [{ type: "text", text }] } };
       } catch (toolErr) {
@@ -529,7 +562,8 @@ function writeFrame(out, payload, useContentLength) {
 export function startMcpStdioServer({ input = process.stdin, output = process.stdout, cwd = process.cwd() } = {}) {
   let buf = Buffer.alloc(0);
 
-  const processBuffer = () => {
+  let queue = Promise.resolve();
+  const processBuffer = async () => {
     while (buf.length > 0) {
       // Strip leading CR/LF between frames
       while (buf.length > 0 && (buf[0] === 0x0d || buf[0] === 0x0a)) {
@@ -557,7 +591,7 @@ export function startMcpStdioServer({ input = process.stdin, output = process.st
         buf = buf.subarray(msgStart + len);
         try {
           const parsed = JSON.parse(bodyStr);
-          const reply = handleMcpMessage(parsed, { cwd });
+          const reply = await handleMcpMessage(parsed, { cwd });
           if (reply) writeFrame(output, reply, true);
         } catch {
           writeFrame(output, { jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error" } }, true);
@@ -570,7 +604,7 @@ export function startMcpStdioServer({ input = process.stdin, output = process.st
         if (!line) continue;
         try {
           const parsed = JSON.parse(line);
-          const reply = handleMcpMessage(parsed, { cwd });
+          const reply = await handleMcpMessage(parsed, { cwd });
           if (reply) writeFrame(output, reply, false);
         } catch {
           writeFrame(output, { jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error" } }, false);
@@ -582,9 +616,9 @@ export function startMcpStdioServer({ input = process.stdin, output = process.st
   return new Promise(resolve => {
     input.on("data", chunk => {
       buf = Buffer.concat([buf, Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk), "utf8")]);
-      processBuffer();
+      queue = queue.then(processBuffer);
     });
-    input.on("end", resolve);
+    input.on("end", () => queue.then(resolve));
     input.on("close", resolve);
   });
 }
