@@ -131,7 +131,7 @@ test("LOO-104: stdio MCP server tools, resources, Content-Length framing, secret
 
     const listed = await client.request("tools/list");
     const toolNames = listed.result.tools.map(t => t.name);
-    assert.equal(toolNames.length, 12);
+    assert.equal(toolNames.length, 13);
     for (const expected of [
       "loopcraft_context",
       "loopcraft_board_get",
@@ -144,7 +144,8 @@ test("LOO-104: stdio MCP server tools, resources, Content-Length framing, secret
       "loopcraft_brain_remember",
       "loopcraft_brain_search",
       "loopcraft_spend_status",
-      "loopcraft_media_concepts"
+      "loopcraft_media_concepts",
+      "loopcraft_ticket_clarify"
     ]) {
       assert.ok(toolNames.includes(expected), `Missing MCP tool ${expected}`);
     }
