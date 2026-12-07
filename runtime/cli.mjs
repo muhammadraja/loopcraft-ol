@@ -106,6 +106,7 @@ import {
 import { runHeadlessHarness } from "./harness_runner.mjs";
 import { renderMcpClientConfig, startMcpStdioServer } from "./mcp_server.mjs";
 import { generateMediaConcepts } from "./media_adapter.mjs";
+import { generateDeployPlan } from "./deploy_advisor.mjs";
 import {
   BUNDLED_SKILLS,
   getShimFiles,
@@ -1489,6 +1490,35 @@ function cmdSkill(args) {
   process.exit(1);
 }
 
+function cmdDeploy(args) {
+  const sub = args[0] || "plan";
+  const { flags } = parseFlags(args.slice(1));
+  const repoDir = flags.repo ? canonicalPath(flags.repo) : process.cwd();
+  const ws = resolveWorkspace(repoDir);
+  const enc = flags.enclave || (ws.enclave !== "unbound" ? ws.enclave : "default");
+
+  if (sub === "plan") {
+    const plan = generateDeployPlan({
+      enclave: enc,
+      repoDir,
+      target: flags.target || "auto"
+    });
+    if (flags.json) {
+      console.log(JSON.stringify(plan, null, 2));
+      return;
+    }
+    console.log(`Deployment Plan (${plan.enclave}) -> recommended: ${plan.recommended_target}`);
+    console.log(`  Stacks: ${plan.detected_stacks.join(", ") || "none"}`);
+    console.log(`  Infra:  ${plan.infra_files.join(", ") || "none"}`);
+    console.log(`  Env keys: ${plan.required_env_vars.join(", ") || "none"}`);
+    if (plan.missing_files.length) console.log(`  Missing: ${plan.missing_files.join(", ")}`);
+    for (const item of plan.checklist) console.log(`  [ ] ${item}`);
+    return;
+  }
+  console.error("Usage: loopcraft deploy plan [--enclave <enc>] [--repo <dir>] [--target <fly|docker|vercel|vps|auto>] [--json]");
+  process.exit(1);
+}
+
 async function cmdMedia(args) {
   const sub = args[0] || "concepts";
   const { flags, positional } = parseFlags(args.slice(1));
@@ -1828,6 +1858,9 @@ if (!command) {
     case "media":
       await cmdMedia(rest);
       break;
+    case "deploy":
+      cmdDeploy(rest);
+      break;
     case "mcp":
       await cmdMcp(rest);
       break;
@@ -1856,6 +1889,7 @@ Usage:
   loopcraft agent <list|create|run> Manage department agent profiles & run headless tasks
   loopcraft spend <status|log|cap> View or log local spend & duration ledger with budget caps
   loopcraft media concepts <slug> Generate Design House concept stills (fal/replicate, env-only auth)
+  loopcraft deploy plan [--target auto] Advisory release-time deployment plan from repo signatures
   loopcraft update [--check]     Check GitHub/npm for updates & apply safely
   loopcraft persona <show|add|use>
   loopcraft skills <list|install>
