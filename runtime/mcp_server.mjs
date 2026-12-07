@@ -30,6 +30,7 @@ import {
   updateTicket
 } from "./store.mjs";
 import { generateMediaConcepts } from "./media_adapter.mjs";
+import { generateDeployPlan } from "./deploy_advisor.mjs";
 
 const PROTOCOL_VERSION = "2024-11-05";
 
@@ -209,6 +210,18 @@ export const MCP_TOOLS = [
         clear: { type: "boolean" }
       },
       required: ["id", "why", "boundaries", "edge_cases"]
+    }
+  },
+  {
+    name: "loopcraft_deploy_plan",
+    description: "Advisory release-time deployment target plan from repo stack & infra signatures (zero stored credentials).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        enclave: { type: "string" },
+        repo_dir: { type: "string" },
+        target: { type: "string", enum: ["auto", "fly", "docker", "vercel", "vps"] }
+      }
     }
   }
 ];
@@ -394,6 +407,15 @@ const TOOL_HANDLERS = {
       edge_cases: args?.edge_cases,
       clear: args?.clear !== false
     }));
+  },
+  loopcraft_deploy_plan: (args, { cwd }) => {
+    const enc = resolveTargetEnclave(args, cwd);
+    const ws = resolveEnclaveWorkspace(enc, cwd);
+    return generateDeployPlan({
+      enclave: enc,
+      repoDir: args?.repo_dir || ws.workspace_path || cwd,
+      target: args?.target || "auto"
+    });
   }
 };
 
