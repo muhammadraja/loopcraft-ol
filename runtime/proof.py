@@ -10,6 +10,84 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 
+CHANNEL_FILES = {
+    "unit": "unit.log",
+    "integration": "integration.log",
+    "cli": "cli.log",
+    "curl": "curl.txt",
+    "django": "django.log",
+}
+
+
+def redact_secrets(text: str) -> str:
+    s = str(text or "")
+    s = re.sub(r"-----BEGIN [A-Z0-9 ]+PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]+PRIVATE KEY-----", "[REDACTED_PEM]", s)
+    s = re.sub(r"\bBearer\s+[A-Za-z0-9._\-+/=]{8,}", "Bearer [REDACTED]", s, flags=re.IGNORECASE)
+    s = re.sub(r"\b(sk_(?:live|test)_[A-Za-z0-9]{6,}|ghp_[A-Za-z0-9]{10,}|r8_[A-Za-z0-9]{10,}|AIza[A-Za-z0-9_\-]{12,}|AKIA[0-9A-Z]{16})\b", "[REDACTED]", s)
+    s = re.sub(r"([A-Za-z0-9_]*(?:KEY|TOKEN|SECRET|PASSWORD|AUTH)[A-Za-z0-9_]*\s*=\s*)([^\s\"']{6,})", r"\1[REDACTED]", s, flags=re.IGNORECASE)
+    return s
+
+
+def find_ticket_record(root: Path, ticket_id: str, explicit_enclave: str) -> dict | None:
+    if not ticket_id:
+        return None
+    user_dir = Path.home() / ".loopcraft" / "user"
+    ws_doc = read_json(user_dir / "workspaces.json", {"workspaces": []})
+    enclave = explicit_enclave
+    if not enclave:
+        root_res = str(root.resolve())
+        for ws in ws_doc.get("workspaces", []):
+            if str(Path(ws.get("path", "")).resolve()) == root_res:
+                enclave = ws.get("enclave", "")
+                break
+        if not enclave:
+            enclave = "default"
+    idx = read_json(user_dir / "enclaves" / enclave / "tickets" / "index.json", {"tickets": []})
+    for t in idx.get("tickets", []):
+        if str(t.get("id", "")).upper() == ticket_id.upper():
+            return t
+    return None
+
+
+def verify_proof_channels(proof_dir: Path, required_channels: list[str]) -> dict:
+    status = {}
+    missing = []
+    snippets = []
+    for fname in set(CHANNEL_FILES.values()):
+        fpath = proof_dir / fname
+        if fpath.exists():
+            scrubbed = redact_secrets(fpath.read_text(encoding="utf-8", errors="replace"))
+            fpath.write_text(scrubbed, encoding="utf-8")
+
+    shots = sorted([p.name for p in proof_dir.glob("*.png")] + [p.name for p in proof_dir.glob("*.jpg")] + [p.name for p in proof_dir.glob("*.webp")])
+    for ch in required_channels:
+        key = str(ch or "").strip().lower()
+        if not key:
+            continue
+        if key == "ui_screenshot":
+            ok = len(shots) > 0
+            status[key] = {"ok": ok, "files": shots}
+            if not ok:
+                missing.append(key)
+        elif key in CHANNEL_FILES:
+            fname = CHANNEL_FILES[key]
+            fpath = proof_dir / fname
+            ok = fpath.exists() and fpath.stat().st_size > 0
+            status[key] = {"ok": ok, "file": fname}
+            if ok:
+                txt = redact_secrets(fpath.read_text(encoding="utf-8", errors="replace"))
+                snippets.append(f"<h4>{html.escape(key)} ({html.escape(fname)})</h4><pre>{html.escape(txt[:2000])}</pre>")
+            else:
+                missing.append(key)
+    return {
+        "proof_channels": [str(c).strip().lower() for c in required_channels if str(c).strip()],
+        "proof_channels_status": status,
+        "proof_channels_ok": len(missing) == 0,
+        "missing_channels": missing,
+        "snippets_html": "".join(snippets),
+    }
+
+
 def read_json(path: Path, default):
     if path.exists():
         try:
@@ -155,6 +233,15 @@ def main() -> None:
     review_path = root / ".loop" / "artifacts" / "review.md"
     review_md = review_path.read_text(encoding="utf-8") if review_path.exists() else ""
 
+    ticket_rec = find_ticket_record(root, args.ticket, args.enclave)
+    req_channels = (ticket_rec or {}).get("proof_channels") or manifest.get("proof_channels") or []
+    channel_report = verify_proof_channels(proof_dir, req_channels)
+    manifest["proof_channels"] = channel_report["proof_channels"]
+    manifest["proof_channels_status"] = channel_report["proof_channels_status"]
+    manifest["proof_channels_ok"] = channel_report["proof_channels_ok"]
+    manifest["missing_channels"] = channel_report["missing_channels"]
+    write_json(proof_dir / "manifest.json", manifest)
+
     skipped_sec = sec.get("skipped_missing", [])
     sec_ran = sec.get("ran", [])
     sec_status = sec.get("status", "UNKNOWN")
@@ -211,9 +298,14 @@ def main() -> None:
     new_cves = ratchet.get("new_count", 0)
     base_cves = ratchet.get("preexisting_count", 0)
 
+    channels_block = (
+        f'<div class="card"><h3>Multi-Modal Proof Channels ({len(channel_report["proof_channels"]) - len(channel_report["missing_channels"])}/{len(channel_report["proof_channels"])} verified)</h3>'
+        f'{channel_report["snippets_html"] or "<p class=muted>No channel logs captured yet.</p>"}</div>'
+        if channel_report["proof_channels"] else ""
+    )
     review_block = (
-        f'<div class="card"><h3>Two-Stage Skeptical Review</h3><pre>{html.escape(review_md)}</pre></div>'
-        if review_md else ""
+        f'{channels_block}<div class="card"><h3>Two-Stage Skeptical Review</h3><pre>{html.escape(review_md)}</pre></div>'
+        if review_md else channels_block
     )
 
     page = f"""<!doctype html>

@@ -99,7 +99,9 @@ import {
   createUserAgent,
   getSpendStatus,
   recordSpendEntry,
-  setEnclaveBudget
+  setEnclaveBudget,
+  clarifyTicket,
+  recordRedCheck
 } from "./store.mjs";
 import { runHeadlessHarness } from "./harness_runner.mjs";
 import { renderMcpClientConfig, startMcpStdioServer } from "./mcp_server.mjs";
@@ -702,7 +704,9 @@ function cmdTicket(args) {
       repos,
       worktree: flags.worktree || "",
       harness: flags.harness || (HARNESS_META[detected] ? detected : ""),
-      initiated_by: detected
+      initiated_by: detected,
+      atdd: Boolean(flags.atdd),
+      proof_channels: flags["proof-channels"] ? String(flags["proof-channels"]).split(",").map(s => s.trim()).filter(Boolean) : []
     });
     if (flags.json) return console.log(JSON.stringify(t, null, 2));
     console.log(`✅ Created ${t.id} [${t.column_title}] (${enc}): ${t.title}`);
@@ -735,8 +739,43 @@ function cmdTicket(args) {
     if (flags.worktree) patch.worktree = flags.worktree;
     if (flags.harness) patch.harness = flags.harness;
     if (flags.proof) patch.proof_slug = flags.proof;
+    if (flags["approve-contract"]) patch.test_contract_approved = true;
     const t = updateTicket(enc, id, patch);
     console.log(`✅ Updated ${t.id}`);
+    return;
+  }
+
+  if (sub === "clarify") {
+    const id = positional[0] || flags.ticket;
+    if (!id) {
+      console.error("Usage: loopcraft ticket clarify <ID> --why \"...\" --boundaries \"...\" --edge-cases \"...\" [--clear]");
+      process.exit(1);
+    }
+    const t = clarifyTicket(enc, id, {
+      why: flags.why || "",
+      boundaries: flags.boundaries || "",
+      edge_cases: flags["edge-cases"] || "",
+      clear: flags.clear !== false
+    });
+    if (flags.json) return console.log(JSON.stringify(t, null, 2));
+    console.log(`✅ Clarified ${t.id} (status: ${t.clarification_status})`);
+    return;
+  }
+
+  if (sub === "red-check") {
+    const id = positional[0] || flags.ticket;
+    if (!id) {
+      console.error("Usage: loopcraft ticket red-check <ID> --cmd \"<failing-test-cmd>\" [--log \"...\"]");
+      process.exit(1);
+    }
+    const wsEnc = resolveEnclaveWorkspace(enc, process.cwd());
+    const t = recordRedCheck(enc, id, {
+      cmd: flags.cmd || "",
+      log: flags.log || "",
+      repoDir: flags.repo || wsEnc.workspace_path || process.cwd()
+    });
+    if (flags.json) return console.log(JSON.stringify(t, null, 2));
+    console.log(`✅ Recorded failing Red check for ${t.id} (tdd_red_verified=${t.tdd_red_verified})`);
     return;
   }
 
@@ -760,7 +799,7 @@ function cmdTicket(args) {
     return;
   }
 
-  console.error("Usage: loopcraft ticket <create|list|move|edit|delete> ...");
+  console.error("Usage: loopcraft ticket <create|list|move|edit|clarify|red-check|delete> ...");
   process.exit(1);
 }
 

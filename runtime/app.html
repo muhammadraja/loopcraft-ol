@@ -594,10 +594,12 @@
       <div class="field"><label>Department</label><select id="det-dept"><option value="orchestration">Orchestration</option><option value="design-house">Design House</option><option value="software-house">Software House</option></select></div>
       <div class="field"><label>Design Sign-Off</label><select id="det-signoff"><option value="not_required">Not Required</option><option value="pending">Pending Sign-Off</option><option value="approved">Approved</option></select></div>
     </div>
+    <div id="det-atdd-badges" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px"></div>
     <div class="field"><label>Specification &amp; Notes</label><textarea id="det-desc" rows="4"></textarea></div>
     <div style="display:flex;justify-content:space-between;gap:8px;margin-top:14px;flex-wrap:wrap">
       <button class="btn danger" onclick="removeCurrentTicket()">Delete</button>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button id="det-approve-contract-btn" class="btn" style="display:none" onclick="approveTestContract()">Approve Test Contract</button>
         <button id="det-approve-signoff-btn" class="btn" style="display:none" onclick="approveTicketSignoff()">Approve Design Sign-Off</button>
         <button class="btn" onclick="copyCmd(ACTIVE_TICKET_ID)">Copy /loopcraft</button>
         <button class="btn primary" onclick="saveTicketDetail()">Save Changes</button>
@@ -1758,8 +1760,31 @@ function openTicketDetail(id) {
   if (document.getElementById('det-signoff')) document.getElementById('det-signoff').value = t.design_signoff || 'not_required';
   const approveBtn = document.getElementById('det-approve-signoff-btn');
   if (approveBtn) approveBtn.style.display = t.design_signoff === 'pending' ? 'inline-flex' : 'none';
+  const contractBtn = document.getElementById('det-approve-contract-btn');
+  if (contractBtn) contractBtn.style.display = t.test_contract_approved === false ? 'inline-flex' : 'none';
+  const atddEl = document.getElementById('det-atdd-badges');
+  if (atddEl) {
+    const badges = [];
+    if (t.clarification_status) badges.push(`<span class="pill ${t.clarification_status === 'clear' ? 'ok' : 'accent'}">clarify:${escapeHtml(t.clarification_status)}</span>`);
+    if (t.test_contract_approved !== undefined) badges.push(`<span class="pill ${t.test_contract_approved ? 'ok' : 'accent'}">contract:${t.test_contract_approved ? 'approved' : 'pending'}</span>`);
+    if (t.tdd_red_verified !== undefined) badges.push(`<span class="pill ${t.tdd_red_verified ? 'ok' : 'secondary'}">red:${t.tdd_red_verified ? 'verified' : 'pending'}</span>`);
+    if ((t.proof_channels || []).length) badges.push(`<span class="pill secondary">channels:${escapeHtml(t.proof_channels.join(','))}</span>`);
+    atddEl.innerHTML = badges.join('');
+  }
   document.getElementById('det-desc').value = t.description || '';
   openModal('detail-modal');
+}
+
+async function approveTestContract() {
+  if (!ACTIVE_TICKET_ID) return;
+  await api(`/api/tickets/${encodeURIComponent(ACTIVE_TICKET_ID)}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ enclave: CURRENT_ENCLAVE, test_contract_approved: true })
+  });
+  const contractBtn = document.getElementById('det-approve-contract-btn');
+  if (contractBtn) contractBtn.style.display = 'none';
+  toast(`Test contract approved for ${ACTIVE_TICKET_ID}`);
+  refreshState();
 }
 
 async function approveTicketSignoff() {

@@ -9,6 +9,7 @@ import path from "node:path";
 import {
   assertSafePathSegment,
   canonicalPath,
+  clarifyTicket,
   createTicket,
   ensureEnclaveScaffold,
   generateHandoffSnapshot,
@@ -193,6 +194,22 @@ export const MCP_TOOLS = [
       },
       required: ["slug", "prompt"]
     }
+  },
+  {
+    name: "loopcraft_ticket_clarify",
+    description: "Record Gate 0 Socratic clarifications (why, boundaries, edge_cases) on a ticket and mark clarification_status='clear'.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        enclave: { type: "string" },
+        id: { type: "string" },
+        why: { type: "string" },
+        boundaries: { type: "string" },
+        edge_cases: { type: "string" },
+        clear: { type: "boolean" }
+      },
+      required: ["id", "why", "boundaries", "edge_cases"]
+    }
   }
 ];
 
@@ -368,6 +385,15 @@ const TOOL_HANDLERS = {
       repoDir: args?.repo_dir || ws.workspace_path || cwd,
       ticketId: args?.ticket_id || ""
     });
+  },
+  loopcraft_ticket_clarify: (args, { cwd }) => {
+    const enc = resolveTargetEnclave(args, cwd);
+    return scrubTicket(clarifyTicket(enc, args?.id, {
+      why: args?.why,
+      boundaries: args?.boundaries,
+      edge_cases: args?.edge_cases,
+      clear: args?.clear !== false
+    }));
   }
 };
 

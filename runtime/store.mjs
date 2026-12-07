@@ -1136,10 +1136,24 @@ export function createTicket(enclaveName, input) {
 
   const validDepts = new Set(["orchestration", "design-house", "software-house"]);
   const validSignoffs = new Set(["not_required", "pending", "approved"]);
+  const validChannels = new Set(["unit", "integration", "cli", "curl", "django", "ui_screenshot"]);
   const rawDept = String(input.department || "").trim().toLowerCase();
   const department = validDepts.has(rawDept) ? rawDept : "";
   const rawSignoff = String(input.design_signoff || "").trim().toLowerCase();
   const designSignoff = validSignoffs.has(rawSignoff) ? rawSignoff : "not_required";
+  const isAtdd = Boolean(input.atdd);
+  const rawClarify = String(input.clarification_status || (isAtdd ? "needs_questions" : "clear")).trim().toLowerCase();
+  const clarificationStatus = ["needs_questions", "clear"].includes(rawClarify) ? rawClarify : "clear";
+  const clarifications = input.clarifications && typeof input.clarifications === "object"
+    ? {
+        why: redactSecrets(String(input.clarifications.why || "").trim()),
+        boundaries: redactSecrets(String(input.clarifications.boundaries || "").trim()),
+        edge_cases: redactSecrets(String(input.clarifications.edge_cases || "").trim())
+      }
+    : { why: "", boundaries: "", edge_cases: "" };
+  const proofChannels = Array.isArray(input.proof_channels)
+    ? input.proof_channels.map(c => String(c || "").trim().toLowerCase()).filter(c => validChannels.has(c))
+    : [];
 
   const ticket = {
     id,
@@ -1153,6 +1167,13 @@ export function createTicket(enclaveName, input) {
     type: input.type || "feature",
     department,
     design_signoff: designSignoff,
+    clarification_status: clarificationStatus,
+    clarifications,
+    test_contract: Array.isArray(input.test_contract) ? input.test_contract : [],
+    test_contract_approved: input.test_contract_approved !== undefined ? Boolean(input.test_contract_approved) : !isAtdd,
+    tdd_red_verified: input.tdd_red_verified !== undefined ? Boolean(input.tdd_red_verified) : !isAtdd,
+    tdd_red_log: redactSecrets(String(input.tdd_red_log || "").trim()),
+    proof_channels: proofChannels,
     external_ref: String(input.external_ref || "").trim(),
     repos: Array.isArray(input.repos) ? input.repos : [],
     worktree: String(input.worktree || "").trim(),
@@ -1191,6 +1212,29 @@ export function updateTicket(enclaveName, ticketId, patch) {
     const rawSo = String(patch.design_signoff || "").trim().toLowerCase();
     if (["not_required", "pending", "approved"].includes(rawSo)) ticket.design_signoff = rawSo;
   }
+  if (patch.clarification_status !== undefined) {
+    const rawCs = String(patch.clarification_status || "").trim().toLowerCase();
+    if (["needs_questions", "clear"].includes(rawCs)) ticket.clarification_status = rawCs;
+  }
+  if (patch.clarifications && typeof patch.clarifications === "object") {
+    const prev = ticket.clarifications || { why: "", boundaries: "", edge_cases: "" };
+    ticket.clarifications = {
+      why: patch.clarifications.why !== undefined ? redactSecrets(String(patch.clarifications.why).trim()) : prev.why,
+      boundaries: patch.clarifications.boundaries !== undefined ? redactSecrets(String(patch.clarifications.boundaries).trim()) : prev.boundaries,
+      edge_cases: patch.clarifications.edge_cases !== undefined ? redactSecrets(String(patch.clarifications.edge_cases).trim()) : prev.edge_cases
+    };
+  }
+  if (Array.isArray(patch.test_contract)) ticket.test_contract = patch.test_contract;
+  if (patch.test_contract_approved !== undefined) ticket.test_contract_approved = Boolean(patch.test_contract_approved);
+  if (patch.tdd_red_verified !== undefined) ticket.tdd_red_verified = Boolean(patch.tdd_red_verified);
+  if (patch.tdd_red_log !== undefined) ticket.tdd_red_log = redactSecrets(String(patch.tdd_red_log || "").trim());
+  if (Array.isArray(patch.proof_channels)) {
+    const validChannels = new Set(["unit", "integration", "cli", "curl", "django", "ui_screenshot"]);
+    ticket.proof_channels = patch.proof_channels.map(c => String(c || "").trim().toLowerCase()).filter(c => validChannels.has(c));
+  }
+  for (const field of ["title", "description", "priority", "type", "external_ref", "worktree", "harness", "initiated_by", "proof_slug"]) {
+    if (patch[field] !== undefined) ticket[field] = String(patch[field]).trim();
+  }
 
   if (patch.column) {
     const col = board.columns.find(
@@ -1198,22 +1242,45 @@ export function updateTicket(enclaveName, ticketId, patch) {
     );
     if (!col) throw new Error(`Column '${patch.column}' not found on board.`);
     const gatedStages = new Set(["active", "gate", "done"]);
-    if (
-      !patch.force &&
-      ticket.department === "software-house" &&
-      ticket.design_signoff === "pending" &&
-      gatedStages.has(col.stage)
-    ) {
-      throw new Error(`Design sign-off required before advancing software-house ticket '${ticket.id}' to '${col.title}'. Approve design_signoff first.`);
+    if (!patch.force) {
+      if (ticket.clarification_status === "needs_questions" && gatedStages.has(col.stage)) {
+        throw new Error(`Gate 0: Socratic clarification required before advancing '${ticket.id}' to '${col.title}'. Run 'loopcraft ticket clarify ${ticket.id}'.`);
+      }
+      if (ticket.test_contract_approved === false && gatedStages.has(col.stage)) {
+        throw new Error(`Gate 1: Plain-English test contract approval required before advancing '${ticket.id}' to '${col.title}'.`);
+      }
+      if (ticket.tdd_red_verified === false && (col.stage === "gate" || col.stage === "done")) {
+        throw new Error(`Gate 2: Failing pre-implementation red-check (tdd_red_verified) required before advancing '${ticket.id}' to '${col.title}'.`);
+      }
+      if (col.stage === "done" && Array.isArray(ticket.proof_channels) && ticket.proof_channels.length > 0) {
+        if (!ticket.proof_slug) {
+          throw new Error(`Gate 3: proof_slug and verified proof_channels (${ticket.proof_channels.join(", ")}) required before marking '${ticket.id}' Done.`);
+        }
+        const wsEnc = resolveEnclaveWorkspace(enc, process.cwd());
+        const baseRepo = canonicalPath(wsEnc.workspace_path || ticket.repos?.[0] || process.cwd());
+        const safeSlug = assertSafePathSegment(ticket.proof_slug, "proof slug");
+        const manifestPath = path.join(baseRepo, ".loop", "artifacts", `proof-${safeSlug}`, "manifest.json");
+        const manifest = readJsonSafe(manifestPath, null);
+        if (!manifest || manifest.proof_channels_ok !== true) {
+          const missing = Array.isArray(manifest?.missing_channels) && manifest.missing_channels.length
+            ? manifest.missing_channels
+            : ticket.proof_channels;
+          throw new Error(`Gate 3: Multi-modal proof_channels missing (${missing.join(", ")}) in proof-${safeSlug}. Run proof.py with required artifacts.`);
+        }
+      }
+      if (
+        ticket.department === "software-house" &&
+        ticket.design_signoff === "pending" &&
+        gatedStages.has(col.stage)
+      ) {
+        throw new Error(`Design sign-off required before advancing software-house ticket '${ticket.id}' to '${col.title}'. Approve design_signoff first.`);
+      }
     }
     ticket.column = col.id;
     ticket.column_title = col.title;
     ticket.stage = col.stage;
   }
 
-  for (const field of ["title", "description", "priority", "type", "external_ref", "worktree", "harness", "initiated_by", "proof_slug"]) {
-    if (patch[field] !== undefined) ticket[field] = String(patch[field]).trim();
-  }
   if (Array.isArray(patch.repos)) ticket.repos = patch.repos;
   if (Array.isArray(patch.acceptance)) ticket.acceptance = patch.acceptance;
   ticket.updated_at = new Date().toISOString();
@@ -3245,4 +3312,40 @@ export function recordSpendEntry({
     summary: entry.note || `${dept} run (${normHarness})`
   });
   return { entry, status: getSpendStatus({ enclave: enc, repoDir: baseRepo }) };
+}
+
+// ── Proof-First ATDD Helpers (LOO-110) ──────────────────────────────────────
+export function clarifyTicket(enclaveName, ticketId, { why = "", boundaries = "", edge_cases = "", clear = true } = {}) {
+  const safeWhy = redactSecrets(String(why || "").trim());
+  const safeBoundaries = redactSecrets(String(boundaries || "").trim());
+  const safeEdgeCases = redactSecrets(String(edge_cases || "").trim());
+  if (clear && (!safeWhy || !safeBoundaries || !safeEdgeCases)) {
+    throw new Error("Gate 0: why, boundaries, and edge_cases are required to mark clarification_status='clear'.");
+  }
+  return updateTicket(enclaveName, ticketId, {
+    clarifications: { why: safeWhy, boundaries: safeBoundaries, edge_cases: safeEdgeCases },
+    clarification_status: clear ? "clear" : "needs_questions"
+  });
+}
+
+export function recordRedCheck(enclaveName, ticketId, { cmd = "", log = "", repoDir = "" } = {}) {
+  const safeCmd = String(cmd || "").trim();
+  let combinedLog = redactSecrets(String(log || "").trim());
+  if (safeCmd) {
+    const ws = resolveEnclaveWorkspace(enclaveName, repoDir || process.cwd());
+    const cwd = canonicalPath(repoDir || ws.workspace_path || process.cwd());
+    const res = spawnSync("sh", ["-lc", safeCmd], { cwd, encoding: "utf8", timeout: 60000 });
+    const exitCode = typeof res.status === "number" ? res.status : 1;
+    if (exitCode === 0) {
+      throw new Error(`Gate 2: Red check command '${safeCmd}' exited 0 (must fail before implementation).`);
+    }
+    combinedLog = redactSecrets(`$ ${safeCmd} (exit ${exitCode})\n${res.stdout || ""}\n${res.stderr || ""}`.trim()).slice(-2000);
+  }
+  if (!combinedLog) {
+    throw new Error("Gate 2: Provide --cmd or --log showing the failing pre-implementation test.");
+  }
+  return updateTicket(enclaveName, ticketId, {
+    tdd_red_verified: true,
+    tdd_red_log: combinedLog
+  });
 }
