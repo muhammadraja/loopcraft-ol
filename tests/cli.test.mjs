@@ -6,7 +6,7 @@ import path from "node:path";
 import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { createControlPlaneServer } from "../runtime/server.mjs";
-import { applyUpdate, detectInitiatingHarness, normalizeHarness, probeEnvironment } from "../runtime/store.mjs";
+import { applyUpdate, computeSkillRecommendations, detectInitiatingHarness, normalizeHarness, probeEnvironment } from "../runtime/store.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const CLI = path.resolve(__dirname, "..", "runtime", "cli.mjs");
@@ -909,5 +909,52 @@ test("Source-aware harness provenance across detectInitiatingHarness, CLI, hooks
     process.env.HOME = prevHome;
     fs.rmSync(fakeHome, { recursive: true, force: true });
     fs.rmSync(wsDir, { recursive: true, force: true });
+  }
+});
+
+test("be-ambitious optional Studio skill: catalog preset recommendations and opt-in routing", () => {
+  const fakeHome = fs.mkdtempSync(path.join(os.tmpdir(), "lc-be-ambitious-home-"));
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "lc-be-ambitious-ws-"));
+  const prevHome = process.env.HOME;
+  const env = { ...process.env, HOME: fakeHome };
+
+  try {
+    process.env.HOME = fakeHome;
+
+    for (const archetype of ["ceo", "founder", "lead"]) {
+      const recs = computeSkillRecommendations({ archetype });
+      const sk = recs.find(s => s.id === "be-ambitious");
+      assert.ok(sk, `be-ambitious should exist in catalog for ${archetype}`);
+      assert.equal(sk.tier, "optional");
+      assert.equal(sk.recommended, true, `be-ambitious should be recommended for ${archetype}`);
+      assert.equal(sk.install, "npx skills add robonuggets/be-ambitious -g -y");
+      assert.deepEqual(sk.roles, ["studio"]);
+    }
+
+    for (const archetype of ["fullstack", "backend", "frontend"]) {
+      const recs = computeSkillRecommendations({ archetype });
+      const sk = recs.find(s => s.id === "be-ambitious");
+      assert.ok(sk, `be-ambitious should exist in catalog for ${archetype}`);
+      assert.equal(sk.tier, "optional");
+      assert.equal(sk.recommended, false, `be-ambitious should NOT be auto-recommended for ${archetype}`);
+    }
+
+    const rMatch = runCli(["route", "--intent", "aim higher and raise the bar on our checkout flow", "--json"], env, tmpDir);
+    assert.equal(rMatch.status, 0, rMatch.stderr);
+    const routedMatch = JSON.parse(rMatch.stdout);
+    const allMatched = [...(routedMatch.mounted || []), ...(routedMatch.recommended_missing || [])];
+    const matchedSkill = allMatched.find(s => s.id === "be-ambitious");
+    assert.ok(matchedSkill, "be-ambitious should route on explicit opt-in intent");
+    assert.deepEqual(matchedSkill.roles, ["studio"]);
+
+    const rPlain = runCli(["route", "--intent", "fix typo in login button", "--json"], env, tmpDir);
+    assert.equal(rPlain.status, 0, rPlain.stderr);
+    const routedPlain = JSON.parse(rPlain.stdout);
+    const allPlain = [...(routedPlain.mounted || []), ...(routedPlain.recommended_missing || [])];
+    assert.equal(allPlain.some(s => s.id === "be-ambitious"), false, "be-ambitious should stay off for ordinary bugfixes");
+  } finally {
+    process.env.HOME = prevHome;
+    fs.rmSync(fakeHome, { recursive: true, force: true });
+    fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });

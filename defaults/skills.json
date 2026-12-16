@@ -541,6 +541,38 @@
         "studio"
       ],
       "note": "Optional: pulls recent community/release discussions from the past 30 days during research."
+    },
+    {
+      "id": "be-ambitious",
+      "name": "Be Ambitious (Altitude / Depth / Range)",
+      "tier": "optional",
+      "presets": [
+        "ceo",
+        "founder",
+        "lead"
+      ],
+      "detect_signals": [],
+      "domain": "studio-framing",
+      "local_names": [
+        "be-ambitious"
+      ],
+      "triggers": {
+        "globs": [],
+        "intents": [
+          "be ambitious",
+          "be-ambitious",
+          "aim higher",
+          "raise the bar",
+          "goal beyond the goal",
+          "go deeper",
+          "rewrite prompt"
+        ]
+      },
+      "install": "npx skills add robonuggets/be-ambitious -g -y",
+      "roles": [
+        "studio"
+      ],
+      "note": "Optional Studio reframing (Felix Rieseberg's Altitude, Depth & Range with outside-judge checks). Under L1 governed, feed its plan into Studio sign-off before coding."
     }
   ]
 }
