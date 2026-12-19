@@ -24,6 +24,10 @@
             <span class="nav-label">Board</span>
             <span id="nav-board-count" class="nav-count">0</span>
           </button>
+          <button class="nav-item" type="button" data-view="goals" onclick="switchView('goals', this)">
+            <span class="nav-label">Goals</span>
+            <span id="nav-goals-count" class="nav-count">0</span>
+          </button>
           <button class="nav-item" type="button" data-view="brain" onclick="switchView('brain', this)">
             <span class="nav-label">Brain</span>
           </button>
@@ -208,6 +212,38 @@
         <div id="kanban-grid" class="kanban">
           <div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div>
         </div>
+      </div>
+    </section>
+
+    <!-- 1B. GOALS & ACCOUNTABILITY -->
+    <section id="view-goals" class="view" aria-label="Goals and Roadmaps">
+      <div class="paper-sheet subview-sheet">
+        <div class="board-head">
+          <div>
+            <div class="section-title">Goals — Outcomes, Timelines &amp; Accountability</div>
+            <div class="muted">Track repos, local directories, and greenfield ambitions with milestones, pace checks, and hard budget caps.</div>
+          </div>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+            <select id="goals-filter-status" class="input" style="width:auto;min-width:130px" onchange="renderGoals()" aria-label="Filter goals by status">
+              <option value="all">All Statuses</option>
+              <option value="active">Active</option>
+              <option value="completed">Completed</option>
+              <option value="paused">Paused</option>
+              <option value="archived">Archived</option>
+            </select>
+            <button class="btn primary" type="button" onclick="openGoalModal()">+ New Goal</button>
+          </div>
+        </div>
+
+        <div id="goals-kpi-bar" style="display:flex;gap:8px;flex-wrap:wrap;margin:12px 0">
+          <span id="goals-kpi-active" class="pill secondary">0 active</span>
+          <span id="goals-kpi-pace" class="pill warn">0 alerts</span>
+          <span id="goals-kpi-avg" class="pill">0% avg progress</span>
+          <span id="goals-kpi-done" class="pill ok">0 completed</span>
+        </div>
+
+        <div id="goals-alerts" style="display:none;flex-direction:column;gap:8px;margin-bottom:14px"></div>
+        <div id="goals-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:14px"></div>
       </div>
     </section>
 
@@ -644,6 +680,120 @@
   </div>
 </div>
 
+<!-- Create / Edit Goal Modal -->
+<div id="goal-modal" class="modal-bg" onclick="if(event.target===this)closeModal('goal-modal')">
+  <div class="modal glass" style="max-width:580px;width:95%">
+    <div class="modal-head">
+      <strong id="goal-modal-title" style="font-family:var(--font-display)">New Goal</strong>
+      <button class="btn ghost modal-close" type="button" onclick="closeModal('goal-modal')" aria-label="Close">✕</button>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:10px;margin-top:10px">
+      <div>
+        <label class="field-label" for="goal-f-title">Goal Title</label>
+        <input id="goal-f-title" class="input" type="text" placeholder="e.g. Commercialise GradeMap AI" />
+      </div>
+      <div>
+        <label class="field-label" for="goal-f-summary">Outcome / Intent</label>
+        <textarea id="goal-f-summary" class="input" rows="2" placeholder="What does done look like? Who is it for?"></textarea>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+        <div>
+          <label class="field-label" for="goal-f-type">Target Type</label>
+          <select id="goal-f-type" class="input" onchange="syncGoalTypeFields()">
+            <option value="repo">Existing Git Repo</option>
+            <option value="directory">Local Directory</option>
+            <option value="greenfield">Greenfield (No Repo Yet)</option>
+          </select>
+        </div>
+        <div>
+          <label class="field-label" for="goal-f-kind">Goal Kind</label>
+          <select id="goal-f-kind" class="input">
+            <option value="mvp">MVP</option>
+            <option value="improvement">Improvement</option>
+            <option value="launch">Commercial Launch</option>
+            <option value="custom">Custom</option>
+          </select>
+        </div>
+      </div>
+      <div id="goal-path-wrap" style="display:grid;grid-template-columns:1.4fr 1fr;gap:10px">
+        <div>
+          <label class="field-label" for="goal-f-path">Local Path (optional for greenfield)</label>
+          <input id="goal-f-path" class="input mono" type="text" placeholder="/path/to/repo-or-dir" />
+        </div>
+        <div>
+          <label class="field-label" for="goal-f-enclave">Linked Enclave</label>
+          <input id="goal-f-enclave" class="input" type="text" placeholder="default" />
+        </div>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px">
+        <div>
+          <label class="field-label" for="goal-f-start">Start Date</label>
+          <input id="goal-f-start" class="input" type="date" />
+        </div>
+        <div>
+          <label class="field-label" for="goal-f-target">Target Date</label>
+          <input id="goal-f-target" class="input" type="date" />
+        </div>
+        <div>
+          <label class="field-label" for="goal-f-stale">Nudge After (days)</label>
+          <input id="goal-f-stale" class="input" type="number" min="1" max="90" value="7" />
+        </div>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px">
+        <div>
+          <label class="field-label" for="goal-f-autonomy">Execution Mode</label>
+          <select id="goal-f-autonomy" class="input">
+            <option value="milestone">Milestone-by-milestone</option>
+            <option value="end_to_end">End-to-End Autonomous</option>
+          </select>
+        </div>
+        <div>
+          <label class="field-label" for="goal-f-profile">LoopCraft Profile</label>
+          <select id="goal-f-profile" class="input">
+            <option value="observer">L0: Observer</option>
+            <option value="governed">L1: Governed</option>
+            <option value="patrol">L2: Patrol</option>
+            <option value="autonomous">L3: Autonomous</option>
+          </select>
+        </div>
+        <div>
+          <label class="field-label" for="goal-f-budget">Hard Budget Cap (USD)</label>
+          <input id="goal-f-budget" class="input" type="number" min="0" step="0.5" placeholder="No cap" />
+        </div>
+      </div>
+      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:8px">
+        <button class="btn ghost" type="button" onclick="closeModal('goal-modal')">Cancel</button>
+        <button class="btn primary" type="button" onclick="saveGoalForm()">Save Goal</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Goal Detail & Milestones Modal -->
+<div id="goal-detail-modal" class="modal-bg" onclick="if(event.target===this)closeModal('goal-detail-modal')">
+  <div class="modal glass" style="max-width:720px;width:96%;max-height:88vh;overflow:auto">
+    <div class="modal-head">
+      <div style="min-width:0">
+        <strong id="gd-title" style="font-family:var(--font-display);font-size:1.1rem">Goal Details</strong>
+        <div id="gd-subtitle" class="muted mono" style="font-size:0.75rem;margin-top:2px"></div>
+      </div>
+      <button class="btn ghost modal-close" type="button" onclick="closeModal('goal-detail-modal')" aria-label="Close">✕</button>
+    </div>
+    <div id="gd-body" style="display:flex;flex-direction:column;gap:14px;margin-top:12px"></div>
+  </div>
+</div>
+
+<!-- Celebration Modal & Confetti Canvas -->
+<canvas id="goal-confetti-canvas" style="position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:220;display:none"></canvas>
+<div id="goal-celebrate-modal" class="modal-bg" style="z-index:230" onclick="if(event.target===this)dismissGoalCelebration()">
+  <div class="modal glass" style="max-width:440px;width:92%;text-align:center;padding:28px 24px">
+    <div style="font-size:2.4rem;line-height:1">🎉</div>
+    <h2 id="gc-heading" style="font-family:var(--font-display);margin:10px 0 6px">Goal Shipped!</h2>
+    <p id="gc-body" class="muted" style="margin:0 0 18px"></p>
+    <button class="btn primary" type="button" onclick="dismissGoalCelebration()">Awesome — Keep Moving</button>
+  </div>
+</div>
+
 <!-- SCRIPT -->
 <script>
 let STATE = null;
@@ -668,6 +818,8 @@ const PROFILE_LEVELS = { observer: 'L0', governed: 'L1', patrol: 'L2', autonomou
 COMMANDS.unshift(
   { label: 'Go to Overview (Mission Control Dashboard)', run: () => { closeModal('cmd-modal'); switchView('dashboard'); } },
   { label: 'Go to Kanban Board', run: () => { closeModal('cmd-modal'); switchView('board'); } },
+  { label: 'Go to Goals & Roadmaps', run: () => { closeModal('cmd-modal'); switchView('goals'); } },
+  { label: 'New Goal', run: () => { closeModal('cmd-modal'); switchView('goals'); openGoalModal(); } },
   { label: 'New Ticket', run: () => { closeModal('cmd-modal'); openTicketModal(); } },
   { label: 'Open Studio — Workspace & Persona Setup', run: () => { closeModal('cmd-modal'); switchView('onboarding'); } },
   { label: 'Open Studio — Selective Skills Matrix', run: () => { closeModal('cmd-modal'); switchView('skills'); } },
@@ -743,6 +895,7 @@ function renderAll() {
 
   renderDashboard();
   renderBoard();
+  renderGoals();
   renderOnboarding();
   renderSkills();
   renderBrain();
@@ -2431,4 +2584,399 @@ window.onLoopCraftThemeChange = () => {
   syncBrainThemeButtons();
   drawBrainConstellationFrame();
 };
+
+// ── GOALS & ACCOUNTABILITY (Slice 1) ─────────────────────────────────────────
+let EDITING_GOAL_ID = "";
+let ACTIVE_GOAL_ID = "";
+let CELEBRATING_GOAL_ID = "";
+let CELEBRATING_MILESTONE_IDS = [];
+
+function goalPaceBadge(pace) {
+  const map = {
+    completed: { cls: 'ok', label: 'Completed' },
+    overdue: { cls: 'fail', label: 'Overdue' },
+    stalled: { cls: 'warn', label: 'Stalled' },
+    at_risk: { cls: 'warn', label: 'At Risk' },
+    paused: { cls: 'secondary', label: 'Paused' },
+    archived: { cls: '', label: 'Archived' },
+    on_track: { cls: 'ok', label: 'On Track' }
+  };
+  const info = map[pace] || map.on_track;
+  return `<span class="pill ${info.cls}">${info.label}</span>`;
+}
+
+function goalTargetBadge(type) {
+  const label = type === 'repo' ? 'Git Repo' : (type === 'directory' ? 'Directory' : 'Greenfield');
+  return `<span class="pill secondary">${label}</span>`;
+}
+
+function renderGoals() {
+  const goals = Array.isArray(STATE?.goals) ? STATE.goals : [];
+  const summary = STATE?.goals_summary || { active: 0, completed: 0, overdue: 0, stalled: 0, at_risk: 0, budget_exceeded: 0, avg_progress_pct: 0, alerts: [] };
+  const navCount = document.getElementById('nav-goals-count');
+  if (navCount) navCount.textContent = String(summary.active || 0);
+
+  const elActive = document.getElementById('goals-kpi-active');
+  const elPace = document.getElementById('goals-kpi-pace');
+  const elAvg = document.getElementById('goals-kpi-avg');
+  const elDone = document.getElementById('goals-kpi-done');
+  if (elActive) elActive.textContent = `${summary.active} active`;
+  if (elPace) {
+    const alertCount = (summary.alerts || []).length;
+    elPace.textContent = alertCount === 1 ? '1 alert' : `${alertCount} alerts`;
+    elPace.className = alertCount > 0 ? (summary.overdue > 0 || summary.budget_exceeded > 0 ? 'pill fail' : 'pill warn') : 'pill ok';
+  }
+  if (elAvg) elAvg.textContent = `${summary.avg_progress_pct}% avg progress`;
+  if (elDone) elDone.textContent = `${summary.completed} completed`;
+
+  const alertsEl = document.getElementById('goals-alerts');
+  if (alertsEl) {
+    const alerts = summary.alerts || [];
+    if (!alerts.length) {
+      alertsEl.style.display = 'none';
+      alertsEl.innerHTML = '';
+    } else {
+      alertsEl.style.display = 'flex';
+      alertsEl.innerHTML = alerts.slice(0, 6).map(a => `
+        <div class="obsidian-panel" style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 14px;border-left:3px solid ${a.severity === 'danger' ? 'var(--fail)' : 'var(--warn)'}">
+          <div style="min-width:0">
+            <strong style="font-family:var(--font-display)">${escapeHtml(a.title)}</strong>
+            <span class="muted" style="margin-left:8px;font-size:0.84rem">${escapeHtml(a.message)}</span>
+          </div>
+          <button class="btn ghost" type="button" onclick="openGoalDetail('${escapeAttr(a.goal_id)}')">Inspect</button>
+        </div>
+      `).join('');
+    }
+  }
+
+  const filter = document.getElementById('goals-filter-status')?.value || 'all';
+  const filtered = goals.filter(g => {
+    if (filter === 'all') return g.status !== 'archived';
+    if (filter === 'active') return g.status !== 'completed' && g.status !== 'archived';
+    return g.status === filter;
+  });
+
+  const grid = document.getElementById('goals-grid');
+  if (!grid) return;
+  if (!filtered.length) {
+    grid.innerHTML = `
+      <div class="obsidian-panel" style="grid-column:1/-1;padding:28px;text-align:center">
+        <div style="font-family:var(--font-display);font-size:1.05rem;margin-bottom:6px">No goals here yet</div>
+        <div class="muted" style="margin-bottom:14px">Turn a stalled local repo or a fresh ambition into a tracked outcome with milestones, timelines, and a budget cap.</div>
+        <button class="btn primary" type="button" onclick="openGoalModal()">+ Create Your First Goal</button>
+      </div>`;
+    return;
+  }
+
+  grid.innerHTML = filtered.map(g => {
+    const dueLabel = g.target_date
+      ? (g.is_overdue
+          ? `${Math.abs(g.days_remaining)}d overdue (${g.target_date})`
+          : (g.status === 'completed' ? `Done · due ${g.target_date}` : `${g.days_remaining}d left (${g.target_date})`))
+      : 'No target date';
+    const budgetHtml = g.budget_cap_usd !== null
+      ? `<div style="margin-top:8px">
+           <div style="display:flex;justify-content:space-between;font-size:0.74rem" class="mono muted">
+             <span>Budget Cap</span>
+             <span style="color:${g.budget_exceeded ? 'var(--fail)' : 'inherit'}">$${Number(g.spent_usd || 0).toFixed(2)} / $${Number(g.budget_cap_usd).toFixed(2)}</span>
+           </div>
+           <div style="height:5px;border-radius:99px;background:rgba(255,255,255,0.08);overflow:hidden;margin-top:4px">
+             <div style="height:100%;width:${g.budget_pct}%;background:${g.budget_exceeded ? 'var(--fail)' : 'var(--accent-2)'}"></div>
+           </div>
+         </div>`
+      : '';
+    return `
+      <article class="obsidian-panel" style="padding:16px;display:flex;flex-direction:column;gap:10px;min-width:0">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px">
+          <div style="min-width:0">
+            <div style="font-family:var(--font-display);font-weight:600;font-size:1rem;overflow-wrap:anywhere">${escapeHtml(g.title)}</div>
+            <div class="muted" style="font-size:0.8rem;margin-top:3px;overflow-wrap:anywhere">${escapeHtml(g.summary || 'No intent summary yet.')}</div>
+          </div>
+          ${goalPaceBadge(g.pace_status)}
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap">
+          ${goalTargetBadge(g.target_type)}
+          <span class="pill">${escapeHtml(g.kind)}</span>
+          <span class="pill">${g.autonomy_mode === 'end_to_end' ? 'A-to-Z Auto' : 'Milestone-by-Milestone'}</span>
+          <span class="pill">${escapeHtml(g.profile)}</span>
+        </div>
+        <div>
+          <div style="display:flex;justify-content:space-between;font-size:0.75rem" class="mono muted">
+            <span>Progress: ${g.progress_pct}% (${g.milestones_done}/${g.milestones_total} milestones)</span>
+            <span>${escapeHtml(dueLabel)}</span>
+          </div>
+          <div style="position:relative;height:8px;border-radius:99px;background:rgba(255,255,255,0.08);overflow:hidden;margin-top:5px">
+            <div style="height:100%;width:${g.progress_pct}%;background:${g.status === 'completed' ? 'var(--pass)' : 'var(--accent)'};transition:width .25s ease"></div>
+            ${g.target_date && g.status !== 'completed' ? `<span title="Time elapsed: ${g.elapsed_pct}%" style="position:absolute;top:0;bottom:0;left:${g.elapsed_pct}%;width:2px;background:var(--warn)"></span>` : ''}
+          </div>
+        </div>
+        ${budgetHtml}
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:auto;padding-top:6px;border-top:1px solid rgba(255,255,255,0.08)">
+          <span class="mono muted" style="font-size:0.72rem;overflow-wrap:anywhere">${escapeHtml(g.enclave || g.target_path || 'Unbound greenfield')}</span>
+          <div style="display:flex;gap:6px;flex-shrink:0">
+            <button class="btn ghost" type="button" onclick="openGoalDetail('${escapeAttr(g.id)}')">Details</button>
+            <button class="btn ghost" type="button" onclick="openGoalModal('${escapeAttr(g.id)}')">Edit</button>
+          </div>
+        </div>
+      </article>
+    `;
+  }).join('');
+
+  // Auto-trigger celebration for newly completed uncelebrated goal
+  const uncelebrated = goals.find(g => g.needs_celebration);
+  if (uncelebrated && CELEBRATING_GOAL_ID !== uncelebrated.id) {
+    triggerGoalCelebration(uncelebrated);
+  }
+}
+
+function syncGoalTypeFields() {
+  const t = document.getElementById('goal-f-type')?.value || 'repo';
+  const wrap = document.getElementById('goal-path-wrap');
+  if (wrap) wrap.style.opacity = t === 'greenfield' ? '0.68' : '1';
+}
+
+function openGoalModal(goalId = "") {
+  EDITING_GOAL_ID = goalId || "";
+  const g = goalId ? (STATE?.goals || []).find(x => x.id === goalId) : null;
+  document.getElementById('goal-modal-title').textContent = g ? `Edit Goal — ${g.title}` : 'New Goal';
+  document.getElementById('goal-f-title').value = g?.title || '';
+  document.getElementById('goal-f-summary').value = g?.summary || '';
+  document.getElementById('goal-f-type').value = g?.target_type || 'repo';
+  document.getElementById('goal-f-kind').value = g?.kind || 'mvp';
+  document.getElementById('goal-f-path').value = g?.target_path || (STATE?.workspace?.workspace_path || '');
+  document.getElementById('goal-f-enclave').value = g?.enclave || (CURRENT_ENCLAVE || '');
+  document.getElementById('goal-f-start').value = g?.start_date || new Date().toISOString().slice(0, 10);
+  document.getElementById('goal-f-target').value = g?.target_date || '';
+  document.getElementById('goal-f-stale').value = g?.stale_after_days || 7;
+  document.getElementById('goal-f-autonomy').value = g?.autonomy_mode || 'milestone';
+  document.getElementById('goal-f-profile').value = g?.profile || (STATE?.workspace?.profile || 'governed');
+  document.getElementById('goal-f-budget').value = g?.budget_cap_usd !== null && g?.budget_cap_usd !== undefined ? g.budget_cap_usd : '';
+  syncGoalTypeFields();
+  openModal('goal-modal');
+}
+
+async function saveGoalForm() {
+  const title = document.getElementById('goal-f-title').value.trim();
+  if (!title) { toast('Goal title is required.', 'warn'); return; }
+  const budgetRaw = document.getElementById('goal-f-budget').value.trim();
+  const payload = {
+    title,
+    summary: document.getElementById('goal-f-summary').value.trim(),
+    target_type: document.getElementById('goal-f-type').value,
+    kind: document.getElementById('goal-f-kind').value,
+    target_path: document.getElementById('goal-f-path').value.trim(),
+    enclave: document.getElementById('goal-f-enclave').value.trim(),
+    start_date: document.getElementById('goal-f-start').value,
+    target_date: document.getElementById('goal-f-target').value,
+    stale_after_days: Number(document.getElementById('goal-f-stale').value || 7),
+    autonomy_mode: document.getElementById('goal-f-autonomy').value,
+    profile: document.getElementById('goal-f-profile').value,
+    budget_cap_usd: budgetRaw === '' ? null : Number(budgetRaw)
+  };
+  try {
+    if (EDITING_GOAL_ID) {
+      await api(`/api/goals/${encodeURIComponent(EDITING_GOAL_ID)}`, { method: 'PATCH', body: JSON.stringify(payload) });
+      toast('Goal updated.');
+    } else {
+      await api('/api/goals', { method: 'POST', body: JSON.stringify(payload) });
+      toast('Goal created.');
+    }
+    closeModal('goal-modal');
+    await refreshState();
+  } catch (err) {
+    toast(err.message || 'Failed to save goal.', 'fail');
+  }
+}
+
+function openGoalDetail(goalId) {
+  ACTIVE_GOAL_ID = goalId;
+  const g = (STATE?.goals || []).find(x => x.id === goalId);
+  if (!g) return;
+  document.getElementById('gd-title').textContent = g.title;
+  document.getElementById('gd-subtitle').textContent = `${g.id} · ${g.target_type} · ${g.start_date} → ${g.target_date || 'unset'} · ${g.autonomy_mode} (${g.profile})`;
+
+  const msHtml = (g.milestones || []).length
+    ? g.milestones.map(m => `
+        <div class="obsidian-panel" style="padding:10px 12px;display:flex;justify-content:space-between;align-items:center;gap:10px">
+          <div style="min-width:0;display:flex;align-items:center;gap:10px">
+            <input type="checkbox" ${m.status === 'done' ? 'checked' : ''} onchange="toggleGoalMilestone('${escapeAttr(g.id)}','${escapeAttr(m.id)}',this.checked)" aria-label="Complete milestone ${escapeAttr(m.title)}" />
+            <div style="min-width:0">
+              <div style="font-weight:500;text-decoration:${m.status === 'done' ? 'line-through' : 'none'};opacity:${m.status === 'done' ? '0.68' : '1'}">${escapeHtml(m.title)}</div>
+              <div class="mono muted" style="font-size:0.72rem">${escapeHtml(m.category)}${m.due_date ? ` · due ${escapeHtml(m.due_date)}` : ''}${m.ticket_id ? ` · ticket ${escapeHtml(m.ticket_id)}` : ''}</div>
+            </div>
+          </div>
+          <div style="display:flex;gap:6px;flex-shrink:0">
+            <select class="input" style="width:auto;padding:4px 8px;font-size:0.76rem" onchange="setGoalMilestoneStatus('${escapeAttr(g.id)}','${escapeAttr(m.id)}',this.value)" aria-label="Milestone status">
+              <option value="pending" ${m.status === 'pending' ? 'selected' : ''}>Pending</option>
+              <option value="in_progress" ${m.status === 'in_progress' ? 'selected' : ''}>In Progress</option>
+              <option value="done" ${m.status === 'done' ? 'selected' : ''}>Done</option>
+            </select>
+            <button class="btn ghost" type="button" onclick="removeGoalMilestone('${escapeAttr(g.id)}','${escapeAttr(m.id)}')" aria-label="Delete milestone">✕</button>
+          </div>
+        </div>
+      `).join('')
+    : '<div class="muted" style="font-size:0.86rem">No milestones yet. Add your first deliverable below (AI Discovery Studio arrives in Slice 2).</div>';
+
+  document.getElementById('gd-body').innerHTML = `
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+      ${goalPaceBadge(g.pace_status)}
+      ${goalTargetBadge(g.target_type)}
+      <span class="pill">${g.progress_pct}% complete</span>
+      ${g.budget_cap_usd !== null ? `<span class="pill ${g.budget_exceeded ? 'fail' : 'secondary'}">$${Number(g.spent_usd || 0).toFixed(2)} / $${Number(g.budget_cap_usd).toFixed(2)} cap</span>` : '<span class="pill">No budget cap</span>'}
+      <button class="btn ghost" type="button" style="margin-left:auto" onclick="openGoalModal('${escapeAttr(g.id)}')">Edit Goal</button>
+      <button class="btn ghost" type="button" onclick="confirmDeleteGoal('${escapeAttr(g.id)}')">Delete</button>
+    </div>
+    ${g.summary ? `<div class="muted" style="font-size:0.9rem">${escapeHtml(g.summary)}</div>` : ''}
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+      <label class="field-label" style="margin:0">Status:</label>
+      <select class="input" style="width:auto" onchange="setGoalStatus('${escapeAttr(g.id)}',this.value)">
+        ${['draft','discovery','approved','in_progress','paused','completed','archived'].map(s => `<option value="${s}" ${g.status === s ? 'selected' : ''}>${s}</option>`).join('')}
+      </select>
+      ${g.status === 'completed' ? `<button class="btn primary" type="button" onclick="triggerGoalCelebration((STATE.goals||[]).find(x=>x.id==='${escapeAttr(g.id)}'))">Replay Celebration 🎉</button>` : ''}
+    </div>
+    <div style="border-top:1px solid rgba(255,255,255,0.08);padding-top:12px">
+      <div style="font-family:var(--font-display);font-weight:600;margin-bottom:8px">Milestones (${g.milestones_done}/${g.milestones_total})</div>
+      <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:10px">${msHtml}</div>
+      <div style="display:grid;grid-template-columns:1.6fr 0.9fr 0.9fr auto;gap:8px">
+        <input id="gd-ms-title" class="input" type="text" placeholder="Add deliverable milestone..." />
+        <select id="gd-ms-cat" class="input">
+          ${['product','frontend','backend','qa','security','infra','cicd','deploy','docs'].map(c => `<option value="${c}">${c}</option>`).join('')}
+        </select>
+        <input id="gd-ms-due" class="input" type="date" />
+        <button class="btn primary" type="button" onclick="submitGoalMilestone('${escapeAttr(g.id)}')">Add</button>
+      </div>
+    </div>
+    <div class="obsidian-panel" style="padding:12px;display:flex;justify-content:space-between;align-items:center;gap:10px;opacity:0.85">
+      <div style="font-size:0.82rem" class="muted">
+        <strong>Next slices:</strong> AI Discovery Studio (Slice 2), Approval Gate &amp; Free-Tier Infra Plan (Slice 3), Autonomous Runner (Slice 4).
+      </div>
+    </div>
+  `;
+  openModal('goal-detail-modal');
+}
+
+async function submitGoalMilestone(goalId) {
+  const title = document.getElementById('gd-ms-title')?.value.trim();
+  if (!title) { toast('Milestone title is required.', 'warn'); return; }
+  await api(`/api/goals/${encodeURIComponent(goalId)}/milestones`, {
+    method: 'POST',
+    body: JSON.stringify({
+      title,
+      category: document.getElementById('gd-ms-cat')?.value || 'product',
+      due_date: document.getElementById('gd-ms-due')?.value || ''
+    })
+  });
+  await refreshState();
+  openGoalDetail(goalId);
+}
+
+async function toggleGoalMilestone(goalId, msId, checked) {
+  await setGoalMilestoneStatus(goalId, msId, checked ? 'done' : 'pending');
+}
+
+async function setGoalMilestoneStatus(goalId, msId, status) {
+  const out = await api(`/api/goals/${encodeURIComponent(goalId)}/milestones/${encodeURIComponent(msId)}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ status })
+  });
+  await refreshState();
+  openGoalDetail(goalId);
+  if (status === 'done' && out.goal?.needs_celebration) {
+    triggerGoalCelebration(out.goal);
+  } else if (status === 'done') {
+    fireGoalConfetti(900);
+    toast(`Milestone completed: ${out.milestone.title} 🎉`);
+  }
+}
+
+async function removeGoalMilestone(goalId, msId) {
+  await api(`/api/goals/${encodeURIComponent(goalId)}/milestones/${encodeURIComponent(msId)}`, { method: 'DELETE' });
+  await refreshState();
+  openGoalDetail(goalId);
+}
+
+async function setGoalStatus(goalId, status) {
+  const out = await api(`/api/goals/${encodeURIComponent(goalId)}`, { method: 'PATCH', body: JSON.stringify({ status }) });
+  await refreshState();
+  openGoalDetail(goalId);
+  if (out.goal?.needs_celebration) triggerGoalCelebration(out.goal);
+}
+
+async function confirmDeleteGoal(goalId) {
+  if (!confirm('Delete this goal and its milestones?')) return;
+  await api(`/api/goals/${encodeURIComponent(goalId)}`, { method: 'DELETE' });
+  closeModal('goal-detail-modal');
+  await refreshState();
+  toast('Goal deleted.');
+}
+
+function triggerGoalCelebration(goal) {
+  if (!goal) return;
+  CELEBRATING_GOAL_ID = goal.id;
+  CELEBRATING_MILESTONE_IDS = goal.pending_celebration_milestones || [];
+  document.getElementById('gc-heading').textContent = `Goal Shipped: ${goal.title}`;
+  document.getElementById('gc-body').textContent = `Completed ${goal.milestones_done}/${goal.milestones_total} milestones (${goal.progress_pct}%). Take a bow — your Goal is across the finish line!`;
+  openModal('goal-celebrate-modal');
+  fireGoalConfetti(2600);
+}
+
+async function dismissGoalCelebration() {
+  const id = CELEBRATING_GOAL_ID;
+  const msIds = [...CELEBRATING_MILESTONE_IDS];
+  closeModal('goal-celebrate-modal');
+  if (id) {
+    try {
+      await api(`/api/goals/${encodeURIComponent(id)}/celebrate`, {
+        method: 'POST',
+        body: JSON.stringify({ milestone_ids: msIds })
+      });
+      await refreshState();
+    } catch {}
+  }
+}
+
+function fireGoalConfetti(durationMs = 2000) {
+  const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (reduce) return;
+  const canvas = document.getElementById('goal-confetti-canvas');
+  if (!canvas) return;
+  canvas.style.display = 'block';
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
+  const ctx = canvas.getContext('2d');
+  const colors = ['#BEF264', '#38BDF8', '#F97316', '#10B981', '#EAB308', '#F4F7FC'];
+  const pieces = Array.from({ length: 110 }, () => ({
+    x: Math.random() * canvas.width,
+    y: -20 - Math.random() * 140,
+    w: 6 + Math.random() * 7,
+    h: 4 + Math.random() * 5,
+    vx: (Math.random() - 0.5) * 4.5,
+    vy: 2.5 + Math.random() * 4.2,
+    rot: Math.random() * Math.PI * 2,
+    vrot: (Math.random() - 0.5) * 0.25,
+    color: colors[Math.floor(Math.random() * colors.length)]
+  }));
+  const start = performance.now();
+  function frame(now) {
+    const t = now - start;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    for (const p of pieces) {
+      p.x += p.vx;
+      p.y += p.vy;
+      p.rot += p.vrot;
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.rotate(p.rot);
+      ctx.fillStyle = p.color;
+      ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+      ctx.restore();
+    }
+    if (t < durationMs) requestAnimationFrame(frame);
+    else {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      canvas.style.display = 'none';
+    }
+  }
+  requestAnimationFrame(frame);
+}
 </script>

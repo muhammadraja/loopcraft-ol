@@ -76,6 +76,18 @@ import {
   loadRatesConfig
 } from "./store.mjs";
 import { refreshOsRuntime } from "./installer_core.mjs";
+import {
+  listGoals,
+  getGoal,
+  computeGoalsSummary,
+  createGoal,
+  updateGoal,
+  deleteGoal,
+  addGoalMilestone,
+  updateGoalMilestone,
+  deleteGoalMilestone,
+  markGoalCelebrated
+} from "./goals.mjs";
 
 const LOOPCRAFT_LOGO_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
   <defs>
@@ -622,6 +634,8 @@ export function createControlPlaneServer({ defaultCwd = process.cwd(), browseFol
           rates: loadRatesConfig(),
           board: getBoard(activeEnclave),
           tickets: listTickets(activeEnclave),
+          goals: listGoals(),
+          goals_summary: computeGoalsSummary(listGoals()),
           brain,
           dashboard: computeDashboardMetrics(activeEnclave),
           doctor: getDoctorSummary()
@@ -918,6 +932,81 @@ export function createControlPlaneServer({ defaultCwd = process.cwd(), browseFol
           });
           broadcastSse("state-changed", { source: "spend", enclave: enc, ts: Date.now() });
           return sendJson(res, 201, { ok: true, entry });
+        }
+      }
+
+      if (pathname === "/api/goals") {
+        if (req.method === "GET") {
+          const enc = url.searchParams.get("enclave") || "";
+          const status = url.searchParams.get("status") || "";
+          const goals = listGoals({ enclave: enc, status });
+          return sendJson(res, 200, { ok: true, goals, summary: computeGoalsSummary(goals) });
+        }
+        if (req.method === "POST") {
+          const body = await readBody(req);
+          const goal = createGoal(body);
+          broadcastSse("state-changed", { source: "goals", goal_id: goal.id, ts: Date.now() });
+          return sendJson(res, 201, { ok: true, goal });
+        }
+      }
+
+      if (pathname.startsWith("/api/goals/")) {
+        const restParts = pathname.slice("/api/goals/".length).split("/").filter(Boolean);
+        let goalId = "";
+        try {
+          goalId = assertSafePathSegment(decodeURIComponent(restParts[0] || ""), "goal id");
+        } catch (err) {
+          return sendJson(res, err.statusCode || 400, { error: err.message });
+        }
+
+        if (restParts.length === 1) {
+          if (req.method === "GET") {
+            const goal = getGoal(goalId);
+            if (!goal) return sendJson(res, 404, { error: `Goal '${goalId}' not found.` });
+            return sendJson(res, 200, { ok: true, goal });
+          }
+          if (req.method === "PATCH" || req.method === "PUT") {
+            const body = await readBody(req);
+            const goal = updateGoal(goalId, body);
+            broadcastSse("state-changed", { source: "goals", goal_id: goal.id, ts: Date.now() });
+            return sendJson(res, 200, { ok: true, goal });
+          }
+          if (req.method === "DELETE") {
+            const removed = deleteGoal(goalId);
+            broadcastSse("state-changed", { source: "goals", goal_id: goalId, ts: Date.now() });
+            return sendJson(res, 200, { ok: true, removed });
+          }
+        }
+
+        if (restParts.length === 2 && restParts[1] === "celebrate" && req.method === "POST") {
+          const body = await readBody(req);
+          const goal = markGoalCelebrated(goalId, {
+            milestoneIds: Array.isArray(body.milestone_ids) ? body.milestone_ids : []
+          });
+          broadcastSse("state-changed", { source: "goals", goal_id: goal.id, ts: Date.now() });
+          return sendJson(res, 200, { ok: true, goal });
+        }
+
+        if (restParts.length === 2 && restParts[1] === "milestones" && req.method === "POST") {
+          const body = await readBody(req);
+          const out = addGoalMilestone(goalId, body);
+          broadcastSse("state-changed", { source: "goals", goal_id: goalId, ts: Date.now() });
+          return sendJson(res, 201, { ok: true, ...out });
+        }
+
+        if (restParts.length === 3 && restParts[1] === "milestones") {
+          const msId = assertSafePathSegment(decodeURIComponent(restParts[2] || ""), "milestone id");
+          if (req.method === "PATCH" || req.method === "PUT") {
+            const body = await readBody(req);
+            const out = updateGoalMilestone(goalId, msId, body);
+            broadcastSse("state-changed", { source: "goals", goal_id: goalId, ts: Date.now() });
+            return sendJson(res, 200, { ok: true, ...out });
+          }
+          if (req.method === "DELETE") {
+            const out = deleteGoalMilestone(goalId, msId);
+            broadcastSse("state-changed", { source: "goals", goal_id: goalId, ts: Date.now() });
+            return sendJson(res, 200, { ok: true, ...out });
+          }
         }
       }
 
