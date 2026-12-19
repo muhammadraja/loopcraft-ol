@@ -2846,13 +2846,141 @@ function openGoalDetail(goalId) {
         <button class="btn primary" type="button" onclick="submitGoalMilestone('${escapeAttr(g.id)}')">Add</button>
       </div>
     </div>
-    <div class="obsidian-panel" style="padding:12px;display:flex;justify-content:space-between;align-items:center;gap:10px;opacity:0.85">
-      <div style="font-size:0.82rem" class="muted">
-        <strong>Next slices:</strong> AI Discovery Studio (Slice 2), Approval Gate &amp; Free-Tier Infra Plan (Slice 3), Autonomous Runner (Slice 4).
+    <div id="gd-discovery-panel" class="obsidian-panel" style="padding:14px;display:flex;flex-direction:column;gap:10px">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+        <div>
+          <strong style="font-family:var(--font-display)">AI Discovery Studio</strong>
+          <div class="muted" style="font-size:0.78rem">Business-consultant Q&amp;A, viability Go/Pivot/No-Go, and roadmap → Kanban tickets.</div>
+        </div>
+        <button class="btn ghost" type="button" onclick="loadGoalDiscoveryQuestions('${escapeAttr(g.id)}')">${g.discovery?.verdict ? 'Re-run Discovery' : 'Start Discovery'}</button>
       </div>
+      <div id="gd-discovery-result">${renderGoalDiscoverySummary(g)}</div>
+      <div id="gd-discovery-form" style="display:none;flex-direction:column;gap:8px"></div>
+    </div>
+    <div class="obsidian-panel" style="padding:12px;font-size:0.8rem;opacity:0.85" class="muted">
+      <strong>Next slices:</strong> Approval Gate &amp; Free-Tier Infra Plan (Slice 3), Autonomous Runner with budget-cap stop (Slice 4).
     </div>
   `;
   openModal('goal-detail-modal');
+}
+
+function renderGoalDiscoverySummary(g) {
+  const d = g?.discovery;
+  if (!d || !d.verdict) {
+    return '<div class="muted" style="font-size:0.82rem">No viability assessment yet. Click <strong>Start Discovery</strong> to answer tailored qualifying questions and generate a roadmap.</div>';
+  }
+  const vCls = d.verdict === 'go' ? 'ok' : (d.verdict === 'no_go' ? 'fail' : 'warn');
+  const vLabel = d.verdict === 'go' ? 'GO' : (d.verdict === 'no_go' ? 'NO-GO' : 'PIVOT');
+  const risksHtml = (d.risks || []).map(r => `<li>${escapeHtml(r)}</li>`).join('');
+  const mvpHtml = (d.recommended_mvp_scope || []).map(r => `<li>${escapeHtml(r)}</li>`).join('');
+  const sugMs = Array.isArray(d.suggested_milestones) ? d.suggested_milestones : [];
+  const msHtml = sugMs.map((m, idx) => `
+    <label style="display:flex;align-items:flex-start;gap:8px;font-size:0.82rem;cursor:pointer">
+      <input type="checkbox" class="gd-sug-ms-cb" data-idx="${idx}" checked style="margin-top:3px" />
+      <span><strong>${escapeHtml(m.title)}</strong> <span class="pill" style="font-size:0.68rem">${escapeHtml(m.category)}</span>${m.due_date ? ` <span class="mono muted" style="font-size:0.7rem">due ${escapeHtml(m.due_date)}</span>` : ''}<br><span class="muted">${escapeHtml(m.description || '')}</span></span>
+    </label>
+  `).join('');
+
+  return `
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+      <span class="pill ${vCls}">Verdict: ${vLabel}</span>
+      <span class="pill secondary">${Number(d.confidence || 0)}% confidence</span>
+      <span class="pill mono">${escapeHtml(d.engine || 'local-advisor')}</span>
+    </div>
+    <div style="font-size:0.86rem">${escapeHtml(d.verdict_rationale || '')}</div>
+    ${d.market_and_competition ? `<div style="font-size:0.82rem"><strong style="font-family:var(--font-display)">Market &amp; Competition:</strong> <span class="muted">${escapeHtml(d.market_and_competition)}</span></div>` : ''}
+    ${risksHtml ? `<div style="font-size:0.82rem"><strong style="font-family:var(--font-display)">Key Risks:</strong><ul style="margin:4px 0 0 18px;padding:0" class="muted">${risksHtml}</ul></div>` : ''}
+    ${mvpHtml ? `<div style="font-size:0.82rem"><strong style="font-family:var(--font-display)">Recommended MVP Scope:</strong><ul style="margin:4px 0 0 18px;padding:0" class="muted">${mvpHtml}</ul></div>` : ''}
+    ${sugMs.length ? `
+      <div style="border-top:1px solid rgba(255,255,255,0.08);padding-top:10px;display:flex;flex-direction:column;gap:8px">
+        <div style="font-family:var(--font-display);font-weight:600;font-size:0.86rem">Suggested Roadmap Milestones (${sugMs.length})</div>
+        <div style="display:flex;flex-direction:column;gap:6px">${msHtml}</div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:4px">
+          <button class="btn ghost" type="button" onclick="applyGoalDiscovery('${escapeAttr(g.id)}', false)">Add Selected Milestones</button>
+          <button class="btn primary" type="button" onclick="applyGoalDiscovery('${escapeAttr(g.id)}', true)">Add &amp; Create Kanban Tickets</button>
+        </div>
+      </div>
+    ` : ''}
+  `;
+}
+
+async function loadGoalDiscoveryQuestions(goalId) {
+  const form = document.getElementById('gd-discovery-form');
+  if (!form) return;
+  form.style.display = 'flex';
+  form.innerHTML = '<div class="muted" style="font-size:0.82rem">Loading tailored consultant questions…</div>';
+  try {
+    const out = await api(`/api/goals/${encodeURIComponent(goalId)}/discovery/questions`);
+    const g = (STATE?.goals || []).find(x => x.id === goalId);
+    const prevAnswers = new Map(((g?.discovery?.questions) || []).map(q => [q.id, q.answer || '']));
+    const sigHtml = (out.signals || []).length
+      ? `<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><span class="muted" style="font-size:0.74rem">Detected stack:</span>${out.signals.map(s => `<span class="pill secondary" style="font-size:0.68rem">${escapeHtml(s)}</span>`).join('')}</div>`
+      : '';
+    form.innerHTML = `
+      ${sigHtml}
+      ${out.questions.map(q => `
+        <div>
+          <label class="field-label" for="gdq-${escapeAttr(q.id)}">${escapeHtml(q.label)}</label>
+          <textarea id="gdq-${escapeAttr(q.id)}" class="input gdq-input" data-qid="${escapeAttr(q.id)}" rows="2" placeholder="${escapeAttr(q.placeholder)}">${escapeHtml(prevAnswers.get(q.id) || '')}</textarea>
+        </div>
+      `).join('')}
+      <label style="display:flex;align-items:center;gap:8px;font-size:0.8rem" class="muted">
+        <input id="gdq-use-ai" type="checkbox" checked />
+        Use local AI CLI when available (falls back cleanly to local advisor offline)
+      </label>
+      <div style="display:flex;justify-content:flex-end;gap:8px">
+        <button class="btn ghost" type="button" onclick="document.getElementById('gd-discovery-form').style.display='none'">Cancel</button>
+        <button class="btn primary" type="button" onclick="submitGoalDiscovery('${escapeAttr(goalId)}')">Run Viability Analysis</button>
+      </div>
+    `;
+  } catch (err) {
+    form.innerHTML = `<div style="color:var(--fail);font-size:0.82rem">${escapeHtml(err.message || 'Failed to load questions.')}</div>`;
+  }
+}
+
+async function submitGoalDiscovery(goalId) {
+  const answers = {};
+  document.querySelectorAll('.gdq-input').forEach(el => {
+    answers[el.dataset.qid] = el.value.trim();
+  });
+  const useAi = Boolean(document.getElementById('gdq-use-ai')?.checked);
+  toast('Running Goal Discovery analysis…');
+  try {
+    const out = await api(`/api/goals/${encodeURIComponent(goalId)}/discovery`, {
+      method: 'POST',
+      body: JSON.stringify({ answers, use_ai: useAi })
+    });
+    await refreshState();
+    openGoalDetail(goalId);
+    toast(`Discovery verdict: ${String(out.discovery?.verdict || 'done').toUpperCase()}`);
+  } catch (err) {
+    toast(err.message || 'Discovery analysis failed.', 'fail');
+  }
+}
+
+async function applyGoalDiscovery(goalId, createTickets = false) {
+  const selected = [];
+  document.querySelectorAll('.gd-sug-ms-cb').forEach(cb => {
+    if (cb.checked) selected.push(Number(cb.dataset.idx));
+  });
+  if (!selected.length) {
+    toast('Select at least one suggested milestone.', 'warn');
+    return;
+  }
+  try {
+    const out = await api(`/api/goals/${encodeURIComponent(goalId)}/discovery/apply`, {
+      method: 'POST',
+      body: JSON.stringify({
+        selected_indexes: selected,
+        create_tickets: Boolean(createTickets)
+      })
+    });
+    await refreshState();
+    openGoalDetail(goalId);
+    toast(`Added ${out.added_milestones?.length || 0} milestone(s)${createTickets ? ` & created ${out.created_tickets?.length || 0} ticket(s)` : ''}.`);
+  } catch (err) {
+    toast(err.message || 'Failed to apply discovery milestones.', 'fail');
+  }
 }
 
 async function submitGoalMilestone(goalId) {

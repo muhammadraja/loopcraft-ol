@@ -120,6 +120,11 @@ import {
   deleteGoalMilestone
 } from "./goals.mjs";
 import {
+  buildDiscoveryQuestions,
+  runGoalDiscovery,
+  applyDiscoveryToGoal
+} from "./goal_discovery.mjs";
+import {
   BUNDLED_SKILLS,
   getShimFiles,
   getAgentTargetDirs,
@@ -1605,6 +1610,43 @@ function cmdGoal(args) {
       return;
     }
     console.log(`🗑 Deleted goal ${removed.id}: ${removed.title}`);
+    return;
+  }
+
+  if (sub === "discover") {
+    const goalId = positional[0] || "";
+    const goal = getGoal(goalId);
+    if (!goal) {
+      console.error(`Goal '${goalId}' not found.`);
+      process.exit(1);
+    }
+    if (flags.questions) {
+      const q = buildDiscoveryQuestions(goal);
+      if (flags.json) {
+        console.log(JSON.stringify({ goal_id: goal.id, ...q }, null, 2));
+        return;
+      }
+      console.log(`Discovery Questions for ${goal.title} (signals: ${q.signals.join(", ") || "none"})`);
+      for (const item of q.questions) console.log(`  - [${item.category}] ${item.label}`);
+      return;
+    }
+    const runOut = runGoalDiscovery(goal.id, { useAi: !flags.offline });
+    let applied = null;
+    if (flags.apply || flags["create-tickets"]) {
+      applied = applyDiscoveryToGoal(goal.id, { createTickets: Boolean(flags["create-tickets"]) });
+    }
+    const result = applied ? { ...runOut, goal: applied.goal, added_milestones: applied.added_milestones, created_tickets: applied.created_tickets } : runOut;
+    if (flags.json) {
+      console.log(JSON.stringify(result, null, 2));
+      return;
+    }
+    const d = result.discovery;
+    console.log(`Discovery Verdict [${d.verdict.toUpperCase()} · ${d.confidence}% · ${d.engine}]`);
+    console.log(`  ${d.verdict_rationale}`);
+    console.log(`  Suggested milestones: ${(d.suggested_milestones || []).length}`);
+    if (applied) {
+      console.log(`  Applied ${applied.added_milestones.length} milestones, created ${applied.created_tickets.length} Kanban tickets.`);
+    }
     return;
   }
 

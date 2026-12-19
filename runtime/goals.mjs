@@ -597,3 +597,33 @@ export function markGoalCelebrated(goalId, { milestoneIds = [] } = {}) {
   saveRawGoals(data);
   return enrichGoal(next);
 }
+
+export function saveGoalDiscovery(goalId, discoveryPatch = {}, { nextStatus } = {}) {
+  const safeId = assertSafePathSegment(goalId, "goal id");
+  const data = loadRawGoals();
+  const idx = data.goals.findIndex(g => g.id === safeId);
+  if (idx === -1) {
+    const err = new Error(`Goal '${safeId}' not found.`);
+    err.statusCode = 404;
+    throw err;
+  }
+  const cur = data.goals[idx];
+  const nowIso = new Date().toISOString();
+  const prevDisc = cur.discovery && typeof cur.discovery === "object" ? cur.discovery : {};
+  const next = {
+    ...cur,
+    status: nextStatus
+      ? normalizeEnum(nextStatus, GOAL_STATUSES, cur.status)
+      : (cur.status === "draft" ? "discovery" : cur.status),
+    discovery: {
+      ...prevDisc,
+      ...discoveryPatch,
+      analyzed_at: nowIso
+    },
+    updated_at: nowIso,
+    last_activity_at: nowIso
+  };
+  data.goals[idx] = next;
+  saveRawGoals(data);
+  return enrichGoal(next);
+}
