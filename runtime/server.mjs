@@ -93,6 +93,10 @@ import {
   runGoalDiscovery,
   applyDiscoveryToGoal
 } from "./goal_discovery.mjs";
+import {
+  buildApprovalPlan,
+  approveGoal
+} from "./goal_approval.mjs";
 
 const LOOPCRAFT_LOGO_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
   <defs>
@@ -1015,6 +1019,19 @@ export function createControlPlaneServer({ defaultCwd = process.cwd(), browseFol
             createTickets: Boolean(body.create_tickets),
             enclave: body.enclave || ""
           });
+          broadcastSse("state-changed", { source: "goals", goal_id: goalId, ts: Date.now() });
+          return sendJson(res, 200, { ok: true, ...out });
+        }
+
+        if (restParts.length === 3 && restParts[1] === "approval" && restParts[2] === "plan" && req.method === "GET") {
+          const checkAuth = url.searchParams.get("check_auth") !== "0";
+          const plan = buildApprovalPlan(goalId, { defaultCwd, checkAuth });
+          return sendJson(res, 200, { ok: true, plan });
+        }
+
+        if (restParts.length === 2 && restParts[1] === "approve" && req.method === "POST") {
+          const body = await readBody(req);
+          const out = approveGoal(goalId, body);
           broadcastSse("state-changed", { source: "goals", goal_id: goalId, ts: Date.now() });
           return sendJson(res, 200, { ok: true, ...out });
         }

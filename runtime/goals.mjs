@@ -627,3 +627,42 @@ export function saveGoalDiscovery(goalId, discoveryPatch = {}, { nextStatus } = 
   saveRawGoals(data);
   return enrichGoal(next);
 }
+
+export function saveGoalApproval(goalId, approvalPatch = {}, goalPatch = {}) {
+  const safeId = assertSafePathSegment(goalId, "goal id");
+  const data = loadRawGoals();
+  const idx = data.goals.findIndex(g => g.id === safeId);
+  if (idx === -1) {
+    const err = new Error(`Goal '${safeId}' not found.`);
+    err.statusCode = 404;
+    throw err;
+  }
+  const cur = data.goals[idx];
+  const nowIso = new Date().toISOString();
+  const prevApp = cur.approval && typeof cur.approval === "object" ? cur.approval : {};
+  const next = {
+    ...cur,
+    ...(goalPatch.target_path !== undefined ? { target_path: goalPatch.target_path ? canonicalPath(goalPatch.target_path) : "" } : {}),
+    ...(goalPatch.target_type !== undefined ? { target_type: normalizeEnum(goalPatch.target_type, GOAL_TARGET_TYPES, cur.target_type) } : {}),
+    ...(goalPatch.enclave !== undefined ? { enclave: goalPatch.enclave ? assertSafePathSegment(goalPatch.enclave, "enclave name") : "" } : {}),
+    ...(goalPatch.profile !== undefined ? { profile: normalizeEnum(goalPatch.profile, GOAL_PROFILES, cur.profile) } : {}),
+    ...(goalPatch.autonomy_mode !== undefined ? { autonomy_mode: normalizeEnum(goalPatch.autonomy_mode, GOAL_AUTONOMY_MODES, cur.autonomy_mode) } : {}),
+    ...(goalPatch.budget_cap_usd !== undefined ? { budget_cap_usd: normalizeBudget(goalPatch.budget_cap_usd) } : {}),
+    status: goalPatch.status ? normalizeEnum(goalPatch.status, GOAL_STATUSES, "approved") : "approved",
+    approval: {
+      ...prevApp,
+      ...approvalPatch,
+      capabilities: {
+        ...defaultCapabilities(),
+        ...(prevApp.capabilities && typeof prevApp.capabilities === "object" ? prevApp.capabilities : {}),
+        ...(approvalPatch.capabilities && typeof approvalPatch.capabilities === "object" ? approvalPatch.capabilities : {})
+      },
+      approved_at: approvalPatch.approved_at || nowIso
+    },
+    updated_at: nowIso,
+    last_activity_at: nowIso
+  };
+  data.goals[idx] = next;
+  saveRawGoals(data);
+  return enrichGoal(next);
+}

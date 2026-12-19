@@ -125,6 +125,10 @@ import {
   applyDiscoveryToGoal
 } from "./goal_discovery.mjs";
 import {
+  buildApprovalPlan,
+  approveGoal
+} from "./goal_approval.mjs";
+import {
   BUNDLED_SKILLS,
   getShimFiles,
   getAgentTargetDirs,
@@ -1647,6 +1651,55 @@ function cmdGoal(args) {
     if (applied) {
       console.log(`  Applied ${applied.added_milestones.length} milestones, created ${applied.created_tickets.length} Kanban tickets.`);
     }
+    return;
+  }
+
+  if (sub === "plan") {
+    const plan = buildApprovalPlan(positional[0] || "", { checkAuth: !flags["no-auth-check"] });
+    if (flags.json) {
+      console.log(JSON.stringify(plan, null, 2));
+      return;
+    }
+    console.log(`Approval Plan for ${plan.title} (${plan.goal_id})`);
+    console.log(`  Profile prompt: ${plan.profile_prompt}`);
+    console.log(`  Autonomy mode:  ${plan.autonomy_mode} | Budget cap: ${plan.budget_cap_usd !== null ? `$${plan.budget_cap_usd}` : "none"}`);
+    console.log(`  Free-tier est.: $${plan.cost_plan.estimated_monthly_usd}/mo (recommended: ${plan.cost_plan.recommended_target})`);
+    for (const opt of plan.cost_plan.options) {
+      console.log(`    - ${opt.provider} (${opt.role}) — $${opt.monthly_usd}/mo`);
+    }
+    console.log("  Delegated CLI Auth:");
+    for (const a of plan.delegated_auth) {
+      console.log(`    - ${a.name}: ${a.status}${a.authenticated ? "" : ` (run: ${a.login_cmd})`}`);
+    }
+    return;
+  }
+
+  if (sub === "approve") {
+    const goalId = positional[0] || "";
+    const out = approveGoal(goalId, {
+      profile_confirmed: Boolean(flags["confirm-profile"]),
+      profile: flags.profile || undefined,
+      autonomy_mode: flags.autonomy || flags.mode || undefined,
+      budget_cap_usd: flags.budget !== undefined ? Number(flags.budget) : undefined,
+      free_tier_only: !flags["allow-paid"],
+      scaffold_now: Boolean(flags.scaffold),
+      target_dir: flags.path || "",
+      enclave_name: flags.enclave || "",
+      capabilities: {
+        scaffold_repo: Boolean(flags.scaffold),
+        write_code: true,
+        run_qa_security: true,
+        git_push_pr: Boolean(flags["allow-push"]),
+        provision_free_infra: Boolean(flags["allow-free-infra"]),
+        allow_paid_services: Boolean(flags["allow-paid"])
+      }
+    });
+    if (flags.json) {
+      console.log(JSON.stringify(out, null, 2));
+      return;
+    }
+    console.log(`✅ Approved goal ${out.goal.id} (profile: ${out.goal.profile}, mode: ${out.goal.autonomy_mode})`);
+    if (out.scaffolded) console.log(`  Scaffolded repo at ${out.scaffolded.target_path} (enclave: ${out.scaffolded.enclave})`);
     return;
   }
 
