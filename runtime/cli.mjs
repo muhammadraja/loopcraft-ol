@@ -6,6 +6,7 @@
  *   loopcraft ui [--port 4318] [--no-open]
  *   loopcraft board [open|columns|add-col|rename-col|remove-col]
  *   loopcraft ticket <create|list|move|edit|delete>
+ *   loopcraft goal <list|create|show|update|delete|milestone>
  *   loopcraft worktree <ticket-id> [--enclave <name>]
  *   loopcraft brain distill [--enclave <name>] [--ticket <id>]
  *   loopcraft update [--check] [--force]
@@ -107,6 +108,17 @@ import { runHeadlessHarness } from "./harness_runner.mjs";
 import { renderMcpClientConfig, startMcpStdioServer } from "./mcp_server.mjs";
 import { generateMediaConcepts } from "./media_adapter.mjs";
 import { generateDeployPlan } from "./deploy_advisor.mjs";
+import {
+  listGoals,
+  getGoal,
+  computeGoalsSummary,
+  createGoal,
+  updateGoal,
+  deleteGoal,
+  addGoalMilestone,
+  updateGoalMilestone,
+  deleteGoalMilestone
+} from "./goals.mjs";
 import {
   BUNDLED_SKILLS,
   getShimFiles,
@@ -1490,6 +1502,159 @@ function cmdSkill(args) {
   process.exit(1);
 }
 
+function cmdGoal(args) {
+  const sub = args[0] || "list";
+  const { flags, positional } = parseFlags(args.slice(1));
+  const ws = resolveWorkspace(process.cwd());
+  const defaultEnc = flags.enclave !== undefined
+    ? flags.enclave
+    : (ws.enclave !== "unbound" ? ws.enclave : "");
+
+  if (sub === "list") {
+    const goals = listGoals({
+      enclave: flags.enclave ? String(flags.enclave) : "",
+      status: flags.status ? String(flags.status) : ""
+    });
+    const summary = computeGoalsSummary(goals);
+    if (flags.json) {
+      console.log(JSON.stringify({ summary, goals }, null, 2));
+      return;
+    }
+    if (!goals.length) {
+      console.log("No goals yet. Create one with: loopcraft goal create \"<title>\" --target <YYYY-MM-DD>");
+      return;
+    }
+    console.log(`Goals (${summary.active} active, ${summary.completed} completed, ${summary.overdue} overdue, ${summary.stalled} stalled)`);
+    for (const g of goals) {
+      const budgetStr = g.budget_cap_usd !== null ? ` · $${g.spent_usd.toFixed(2)}/$${g.budget_cap_usd.toFixed(2)}` : "";
+      const dueStr = g.target_date ? ` · due ${g.target_date}` : "";
+      console.log(`  [${g.pace_status}] ${g.id} — ${g.title} (${g.progress_pct}%, ${g.target_type}${dueStr}${budgetStr})`);
+    }
+    return;
+  }
+
+  if (sub === "create") {
+    const title = positional.join(" ").trim() || String(flags.title || "").trim();
+    const goal = createGoal({
+      title,
+      summary: flags.summary || "",
+      kind: flags.kind || "mvp",
+      target_type: flags["target-type"] || flags.type || undefined,
+      target_path: flags.path || "",
+      enclave: defaultEnc,
+      start_date: flags.start || flags["start-date"] || undefined,
+      target_date: flags.target || flags.due || flags["target-date"] || "",
+      autonomy_mode: flags.autonomy || flags.mode || "milestone",
+      profile: flags.profile || (ws.profile || "governed"),
+      budget_cap_usd: flags.budget !== undefined ? flags.budget : (flags["budget-cap"] !== undefined ? flags["budget-cap"] : null),
+      stale_after_days: flags["stale-days"] || 7
+    });
+    if (flags.json) {
+      console.log(JSON.stringify(goal, null, 2));
+      return;
+    }
+    console.log(`✅ Created goal ${goal.id}: ${goal.title} (${goal.target_type}, ${goal.autonomy_mode}, profile: ${goal.profile})`);
+    return;
+  }
+
+  if (sub === "show") {
+    const goal = getGoal(positional[0] || "");
+    if (!goal) {
+      console.error(`Goal '${positional[0] || ""}' not found.`);
+      process.exit(1);
+    }
+    if (flags.json) {
+      console.log(JSON.stringify(goal, null, 2));
+      return;
+    }
+    console.log(`${goal.id} — ${goal.title}`);
+    console.log(`  Status: ${goal.status} (${goal.pace_status}) · Progress: ${goal.progress_pct}% (${goal.milestones_done}/${goal.milestones_total})`);
+    console.log(`  Target: ${goal.target_type}${goal.target_path ? ` (${goal.target_path})` : ""} · Enclave: ${goal.enclave || "none"}`);
+    console.log(`  Timeline: ${goal.start_date} -> ${goal.target_date || "unset"} · Autonomy: ${goal.autonomy_mode} · Profile: ${goal.profile}`);
+    if (goal.budget_cap_usd !== null) console.log(`  Budget: $${goal.spent_usd.toFixed(2)} / $${goal.budget_cap_usd.toFixed(2)}`);
+    for (const m of goal.milestones) {
+      console.log(`  [${m.status}] ${m.id} (${m.category}) ${m.title}${m.ticket_id ? ` -> ${m.ticket_id}` : ""}`);
+    }
+    return;
+  }
+
+  if (sub === "update") {
+    const id = positional[0] || "";
+    const patch = {};
+    if (flags.title !== undefined) patch.title = flags.title;
+    if (flags.summary !== undefined) patch.summary = flags.summary;
+    if (flags.status !== undefined) patch.status = flags.status;
+    if (flags.target !== undefined || flags.due !== undefined) patch.target_date = flags.target || flags.due;
+    if (flags.start !== undefined) patch.start_date = flags.start;
+    if (flags.autonomy !== undefined) patch.autonomy_mode = flags.autonomy;
+    if (flags.profile !== undefined) patch.profile = flags.profile;
+    if (flags.budget !== undefined) patch.budget_cap_usd = flags.budget;
+    const goal = updateGoal(id, patch);
+    if (flags.json) {
+      console.log(JSON.stringify(goal, null, 2));
+      return;
+    }
+    console.log(`✅ Updated goal ${goal.id} (${goal.status}, ${goal.progress_pct}%)`);
+    return;
+  }
+
+  if (sub === "delete") {
+    const removed = deleteGoal(positional[0] || "");
+    if (flags.json) {
+      console.log(JSON.stringify({ ok: true, removed }, null, 2));
+      return;
+    }
+    console.log(`🗑 Deleted goal ${removed.id}: ${removed.title}`);
+    return;
+  }
+
+  if (sub === "milestone") {
+    const action = args[1] || "";
+    const subParsed = parseFlags(args.slice(2));
+    const goalId = subParsed.positional[0] || "";
+    if (action === "add") {
+      const title = subParsed.positional.slice(1).join(" ").trim() || String(subParsed.flags.title || "").trim();
+      const out = addGoalMilestone(goalId, {
+        title,
+        description: subParsed.flags.description || "",
+        category: subParsed.flags.category || "product",
+        due_date: subParsed.flags.due || subParsed.flags.target || "",
+        ticket_id: subParsed.flags.ticket || ""
+      });
+      if (subParsed.flags.json) {
+        console.log(JSON.stringify(out, null, 2));
+        return;
+      }
+      console.log(`✅ Added milestone ${out.milestone.id} to ${goalId}: ${out.milestone.title}`);
+      return;
+    }
+    if (action === "done" || action === "start" || action === "pending") {
+      const msId = subParsed.positional[1] || "";
+      const nextStatus = action === "start" ? "in_progress" : action;
+      const out = updateGoalMilestone(goalId, msId, { status: nextStatus });
+      if (subParsed.flags.json) {
+        console.log(JSON.stringify(out, null, 2));
+        return;
+      }
+      console.log(`✅ Milestone ${msId} -> ${nextStatus} (goal ${goalId}: ${out.goal.progress_pct}%)`);
+      return;
+    }
+    if (action === "delete") {
+      const msId = subParsed.positional[1] || "";
+      const out = deleteGoalMilestone(goalId, msId);
+      if (subParsed.flags.json) {
+        console.log(JSON.stringify(out, null, 2));
+        return;
+      }
+      console.log(`🗑 Deleted milestone ${msId} from ${goalId}`);
+      return;
+    }
+  }
+
+  console.error("Usage: loopcraft goal <list|create|show|update|delete|milestone add|done|start|pending|delete> [options]");
+  process.exit(1);
+}
+
 function cmdDeploy(args) {
   const sub = args[0] || "plan";
   const { flags } = parseFlags(args.slice(1));
@@ -1858,6 +2023,10 @@ if (!command) {
     case "media":
       await cmdMedia(rest);
       break;
+    case "goal":
+    case "goals":
+      cmdGoal(rest);
+      break;
     case "deploy":
       cmdDeploy(rest);
       break;
@@ -1878,6 +2047,7 @@ Usage:
   loopcraft ui [--port 4318]     Launch Local Engineering Control Plane (http://127.0.0.1:4318)
   loopcraft board <open|columns|add-col|rename-col|remove-col>
   loopcraft ticket <create|list|move|edit|delete>
+  loopcraft goal <list|create|show|update|delete|milestone> Manage outcome Goals, timelines, budgets & milestones
   loopcraft intake "<prompt>"    Smart Intake: parse natural language and auto-route a ticket
   loopcraft sessions [--promote <id>] List local session feed or promote an untracked session to a ticket
   loopcraft telemetry <summary|log> View or record token, spend & savings telemetry across harnesses
