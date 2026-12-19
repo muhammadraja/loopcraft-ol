@@ -97,6 +97,7 @@ import {
   buildApprovalPlan,
   approveGoal
 } from "./goal_approval.mjs";
+import { runGoal } from "./goal_runner.mjs";
 
 const LOOPCRAFT_LOGO_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
   <defs>
@@ -1034,6 +1035,18 @@ export function createControlPlaneServer({ defaultCwd = process.cwd(), browseFol
           const out = approveGoal(goalId, body);
           broadcastSse("state-changed", { source: "goals", goal_id: goalId, ts: Date.now() });
           return sendJson(res, 200, { ok: true, ...out });
+        }
+
+        if (restParts.length === 2 && restParts[1] === "run" && req.method === "POST") {
+          const body = await readBody(req);
+          const out = runGoal(goalId, {
+            mode: body.mode || "",
+            dryRun: Boolean(body.dry_run),
+            harness: body.harness || "",
+            notify: body.notify !== false
+          });
+          broadcastSse("state-changed", { source: "goals", goal_id: goalId, ts: Date.now() });
+          return sendJson(res, 200, out);
         }
 
         if (restParts.length === 2 && restParts[1] === "milestones" && req.method === "POST") {
