@@ -128,6 +128,7 @@ import {
   buildApprovalPlan,
   approveGoal
 } from "./goal_approval.mjs";
+import { runGoal } from "./goal_runner.mjs";
 import {
   BUNDLED_SKILLS,
   getShimFiles,
@@ -1700,6 +1701,25 @@ function cmdGoal(args) {
     }
     console.log(`✅ Approved goal ${out.goal.id} (profile: ${out.goal.profile}, mode: ${out.goal.autonomy_mode})`);
     if (out.scaffolded) console.log(`  Scaffolded repo at ${out.scaffolded.target_path} (enclave: ${out.scaffolded.enclave})`);
+    return;
+  }
+
+  if (sub === "run") {
+    const goalId = positional[0] || "";
+    const out = runGoal(goalId, {
+      mode: flags.mode || flags.autonomy || "",
+      dryRun: Boolean(flags["dry-run"]),
+      harness: flags.harness || "",
+      notify: !flags["no-notify"]
+    });
+    if (flags.json) {
+      console.log(JSON.stringify(out, null, 2));
+      return;
+    }
+    console.log(`Goal Run [${out.stopped_reason}] (${out.mode}, ${out.runs.length} step(s), spent $${out.goal.spent_usd.toFixed(2)})`);
+    for (const r of out.runs) {
+      console.log(`  [${r.status}] ${r.milestone_title} (${r.engine}, $${r.cost_usd.toFixed(4)})`);
+    }
     return;
   }
 

@@ -2868,11 +2868,69 @@ function openGoalDetail(goalId) {
       ${g.approval?.approved_at ? `<div style="display:flex;gap:8px;flex-wrap:wrap"><span class="pill ok">Approved</span><span class="pill secondary">${escapeHtml(g.profile)}</span><span class="pill">${g.autonomy_mode === 'end_to_end' ? 'A-to-Z Auto' : 'Milestone-by-Milestone'}</span><span class="pill ok">${g.approval.free_tier_only ? '$0/mo Free Tier Only' : 'Paid Infra Permitted'}</span></div>` : ''}
       <div id="gd-approval-form" style="display:none;flex-direction:column;gap:10px"></div>
     </div>
-    <div class="obsidian-panel" style="padding:12px;font-size:0.8rem;opacity:0.85" class="muted">
-      <strong>Next slice:</strong> Autonomous Goal Runner with live SSE progress &amp; hard budget-cap halt (Slice 4).
+    <div id="gd-runner-panel" class="obsidian-panel" style="padding:14px;display:flex;flex-direction:column;gap:10px">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+        <div>
+          <strong style="font-family:var(--font-display)">Autonomous Goal Runner</strong>
+          <div class="muted" style="font-size:0.78rem">Executes approved milestones via your local AI CLI and halts immediately if the hard budget cap is hit.</div>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap">
+          <button class="btn ghost" type="button" onclick="triggerGoalRun('${escapeAttr(g.id)}', 'milestone', true)">Dry Run</button>
+          <button class="btn ghost" type="button" onclick="triggerGoalRun('${escapeAttr(g.id)}', 'milestone', false)">Run Next Milestone</button>
+          <button class="btn primary" type="button" onclick="triggerGoalRun('${escapeAttr(g.id)}', 'end_to_end', false)">Run A-to-Z</button>
+        </div>
+      </div>
+      ${renderGoalRunHistory(g)}
     </div>
   `;
   openModal('goal-detail-modal');
+}
+
+function renderGoalRunHistory(g) {
+  const hist = Array.isArray(g?.run_history) ? g.run_history : [];
+  if (!hist.length) {
+    return '<div class="muted" style="font-size:0.8rem">No autonomous runs yet. Approve this goal first, then preview with <strong>Dry Run</strong> or launch execution.</div>';
+  }
+  return `
+    <div style="display:flex;flex-direction:column;gap:6px;max-height:200px;overflow:auto">
+      ${hist.slice(0, 8).map(r => {
+        const sCls = r.status === 'ok' ? 'ok' : (r.status === 'failed' || r.status === 'budget_exceeded' ? 'fail' : 'secondary');
+        return `
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;padding:7px 9px;border-radius:8px;background:rgba(255,255,255,0.04);font-size:0.78rem">
+            <div style="min-width:0">
+              <strong>${escapeHtml(r.milestone_title || 'Run')}</strong>
+              <span class="mono muted" style="margin-left:6px">${escapeHtml(r.engine || '')} · $${Number(r.cost_usd || 0).toFixed(4)}</span>
+              <div class="muted" style="overflow-wrap:anywhere">${escapeHtml(r.summary || '')}</div>
+            </div>
+            <span class="pill ${sCls}" style="flex-shrink:0">${escapeHtml(r.status)}</span>
+          </div>
+        `;
+      }).join('')}
+    </div>
+  `;
+}
+
+async function triggerGoalRun(goalId, mode, dryRun) {
+  toast(dryRun ? 'Running dry-run preview…' : `Starting ${mode === 'end_to_end' ? 'A-to-Z autonomous' : 'next milestone'} run…`);
+  try {
+    const out = await api(`/api/goals/${encodeURIComponent(goalId)}/run`, {
+      method: 'POST',
+      body: JSON.stringify({ mode, dry_run: Boolean(dryRun) })
+    });
+    await refreshState();
+    openGoalDetail(goalId);
+    if (out.goal?.needs_celebration) {
+      triggerGoalCelebration(out.goal);
+    } else if (out.stopped_reason === 'budget_exceeded') {
+      toast('Execution halted — hard budget cap reached!', 'fail');
+    } else if (out.ok) {
+      toast(`Run finished (${out.stopped_reason}).`);
+    } else {
+      toast(`Run stopped (${out.stopped_reason}).`, 'warn');
+    }
+  } catch (err) {
+    toast(err.message || 'Goal run failed.', 'fail');
+  }
 }
 
 async function loadGoalApprovalPlan(goalId) {

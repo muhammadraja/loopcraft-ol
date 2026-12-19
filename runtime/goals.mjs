@@ -666,3 +666,44 @@ export function saveGoalApproval(goalId, approvalPatch = {}, goalPatch = {}) {
   saveRawGoals(data);
   return enrichGoal(next);
 }
+
+export function appendGoalRunLog(goalId, runEntry = {}, { addSpentUsd = 0 } = {}) {
+  const safeId = assertSafePathSegment(goalId, "goal id");
+  const data = loadRawGoals();
+  const idx = data.goals.findIndex(g => g.id === safeId);
+  if (idx === -1) {
+    const err = new Error(`Goal '${safeId}' not found.`);
+    err.statusCode = 404;
+    throw err;
+  }
+  const cur = data.goals[idx];
+  const nowIso = new Date().toISOString();
+  const prevHistory = Array.isArray(cur.run_history) ? cur.run_history : [];
+  const nextHistory = [
+    {
+      id: runEntry.id || slugifyId(runEntry.milestone_id || "run", "run"),
+      milestone_id: String(runEntry.milestone_id || ""),
+      milestone_title: String(runEntry.milestone_title || ""),
+      engine: String(runEntry.engine || "local"),
+      status: String(runEntry.status || "ok"),
+      cost_usd: Math.max(0, Math.round(Number(runEntry.cost_usd || 0) * 10000) / 10000),
+      summary: String(runEntry.summary || "").slice(0, 600),
+      started_at: runEntry.started_at || nowIso,
+      finished_at: runEntry.finished_at || nowIso
+    },
+    ...prevHistory
+  ].slice(0, 40);
+
+  const delta = Math.max(0, Number(addSpentUsd || 0));
+  const nextSpent = Math.round((Number(cur.spent_usd || 0) + delta) * 100) / 100;
+  const next = {
+    ...cur,
+    spent_usd: nextSpent,
+    run_history: nextHistory,
+    updated_at: nowIso,
+    last_activity_at: nowIso
+  };
+  data.goals[idx] = next;
+  saveRawGoals(data);
+  return enrichGoal(next);
+}
