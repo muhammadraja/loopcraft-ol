@@ -88,6 +88,11 @@ import {
   deleteGoalMilestone,
   markGoalCelebrated
 } from "./goals.mjs";
+import {
+  buildDiscoveryQuestions,
+  runGoalDiscovery,
+  applyDiscoveryToGoal
+} from "./goal_discovery.mjs";
 
 const LOOPCRAFT_LOGO_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
   <defs>
@@ -985,6 +990,33 @@ export function createControlPlaneServer({ defaultCwd = process.cwd(), browseFol
           });
           broadcastSse("state-changed", { source: "goals", goal_id: goal.id, ts: Date.now() });
           return sendJson(res, 200, { ok: true, goal });
+        }
+
+        if (restParts.length === 3 && restParts[1] === "discovery" && restParts[2] === "questions" && req.method === "GET") {
+          const goal = getGoal(goalId);
+          if (!goal) return sendJson(res, 404, { error: `Goal '${goalId}' not found.` });
+          return sendJson(res, 200, { ok: true, goal_id: goal.id, ...buildDiscoveryQuestions(goal) });
+        }
+
+        if (restParts.length === 2 && restParts[1] === "discovery" && req.method === "POST") {
+          const body = await readBody(req);
+          const out = runGoalDiscovery(goalId, {
+            answers: body.answers || {},
+            useAi: body.use_ai !== false
+          });
+          broadcastSse("state-changed", { source: "goals", goal_id: goalId, ts: Date.now() });
+          return sendJson(res, 200, { ok: true, ...out });
+        }
+
+        if (restParts.length === 3 && restParts[1] === "discovery" && restParts[2] === "apply" && req.method === "POST") {
+          const body = await readBody(req);
+          const out = applyDiscoveryToGoal(goalId, {
+            selectedIndexes: Array.isArray(body.selected_indexes) ? body.selected_indexes : null,
+            createTickets: Boolean(body.create_tickets),
+            enclave: body.enclave || ""
+          });
+          broadcastSse("state-changed", { source: "goals", goal_id: goalId, ts: Date.now() });
+          return sendJson(res, 200, { ok: true, ...out });
         }
 
         if (restParts.length === 2 && restParts[1] === "milestones" && req.method === "POST") {
