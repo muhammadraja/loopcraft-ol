@@ -131,7 +131,7 @@ test("LOO-104: stdio MCP server tools, resources, Content-Length framing, secret
 
     const listed = await client.request("tools/list");
     const toolNames = listed.result.tools.map(t => t.name);
-    assert.equal(toolNames.length, 14);
+    assert.equal(toolNames.length, 19);
     for (const expected of [
       "loopcraft_context",
       "loopcraft_board_get",
@@ -143,6 +143,11 @@ test("LOO-104: stdio MCP server tools, resources, Content-Length framing, secret
       "loopcraft_verify_status",
       "loopcraft_brain_remember",
       "loopcraft_brain_search",
+      "loopcraft_goals_list",
+      "loopcraft_goal_create",
+      "loopcraft_goal_discover",
+      "loopcraft_goal_plan",
+      "loopcraft_goal_milestone_add",
       "loopcraft_spend_status",
       "loopcraft_media_concepts",
       "loopcraft_ticket_clarify",
@@ -261,6 +266,60 @@ test("LOO-104: stdio MCP server tools, resources, Content-Length framing, secret
     assert.equal(codexCfg.status, 0);
     assert.ok(codexCfg.stdout.includes("[mcp_servers.loopcraft]"));
     assert.ok(codexCfg.stdout.includes('args = ["mcp"]'));
+
+    // Goals MCP tools end-to-end (create -> list -> discover -> plan -> milestone_add)
+    const goalClient = createMcpClient(repoDir, env, { contentLength: false });
+    await goalClient.request("initialize", { protocolVersion: "2024-11-05", clientInfo: { name: "goals-test", version: "1.0" } });
+    goalClient.notify("notifications/initialized", {});
+
+    const gCreate = await goalClient.request("tools/call", {
+      name: "loopcraft_goal_create",
+      arguments: {
+        title: "MCP Commercialise Demo",
+        target_type: "greenfield",
+        kind: "launch",
+        target_date: "2027-03-01",
+        budget_cap_usd: 25
+      }
+    });
+    const createdGoal = JSON.parse(gCreate.result.content[0].text);
+    assert.equal(createdGoal.title, "MCP Commercialise Demo");
+    assert.equal(createdGoal.budget_cap_usd, 25);
+
+    const gList = await goalClient.request("tools/call", { name: "loopcraft_goals_list", arguments: {} });
+    const listData = JSON.parse(gList.result.content[0].text);
+    assert.equal(listData.goals.length, 1);
+
+    const gDisc = await goalClient.request("tools/call", {
+      name: "loopcraft_goal_discover",
+      arguments: {
+        goal_id: createdGoal.id,
+        use_ai: false,
+        answers: {
+          intent_user: "Solo founders",
+          market_edge: "Zero-setup local CLI",
+          success_metric: "5 pilot users",
+          mvp_cutline: "Core workflow + deploy"
+        }
+      }
+    });
+    const discData = JSON.parse(gDisc.result.content[0].text);
+    assert.equal(discData.discovery.verdict, "go");
+
+    const gPlan = await goalClient.request("tools/call", {
+      name: "loopcraft_goal_plan",
+      arguments: { goal_id: createdGoal.id, check_auth: false }
+    });
+    const planData = JSON.parse(gPlan.result.content[0].text);
+    assert.equal(planData.cost_plan.estimated_monthly_usd, 0);
+
+    const gMs = await goalClient.request("tools/call", {
+      name: "loopcraft_goal_milestone_add",
+      arguments: { goal_id: createdGoal.id, title: "Ship landing page", category: "frontend" }
+    });
+    const msData = JSON.parse(gMs.result.content[0].text);
+    assert.equal(msData.milestone.title, "Ship landing page");
+    await goalClient.close();
   } finally {
     process.env.HOME = origHome;
     fs.rmSync(tmpRoot, { recursive: true, force: true });

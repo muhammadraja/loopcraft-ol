@@ -11,7 +11,7 @@ Run `loopcraft context` (<350 tokens: persona, profile `L0`–`L3`, enclave, rep
 
 ## 2. Stage 0 — Ticket & Triage (Score 1–5)
 - `/loopcraft bare`: Skip extra skills; run with only `verify.sh` + `proof.py` for A/B ablation.
-- **Ticket**: Bind or create via `loopcraft ticket` and move to `Ready for Development` once scoped.
+- **Ticket / Goal**: `loopcraft ticket` (move `Ready for Development` once scoped) | `loopcraft goal` (`loopcraft_goal_*` MCP).
 - **1–2 (Fast Lane)**: State 3–5 assumptions + verify command -> move ticket `In Progress` -> Engine.
 - **3 (Studio + CTO)**: Delegate discovery to `loopcraft-explorer` -> `loopcraft route --intent "<goal>"` -> shape spec (`grill` 1 question at a time) -> `loopcraft-cto` -> human sign-off.
 - **4–5 (Board)**: Multi-repo, auth, schema, or major UX. Spawn `loopcraft-cto` + `loopcraft-ciso` in parallel (1 turn each; surface conflicts raw). Ask before throwaway HTML/Tailwind mocks.
