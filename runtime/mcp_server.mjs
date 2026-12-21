@@ -31,6 +31,17 @@ import {
 } from "./store.mjs";
 import { generateMediaConcepts } from "./media_adapter.mjs";
 import { generateDeployPlan } from "./deploy_advisor.mjs";
+import {
+  addGoalMilestone,
+  computeGoalsSummary,
+  createGoal,
+  listGoals
+} from "./goals.mjs";
+import {
+  applyDiscoveryToGoal,
+  runGoalDiscovery
+} from "./goal_discovery.mjs";
+import { buildApprovalPlan } from "./goal_approval.mjs";
 
 const PROTOCOL_VERSION = "2024-11-05";
 
@@ -221,6 +232,82 @@ export const MCP_TOOLS = [
         enclave: { type: "string" },
         repo_dir: { type: "string" },
         target: { type: "string", enum: ["auto", "fly", "docker", "vercel", "vps"] }
+      }
+    }
+  },
+  {
+    name: "loopcraft_goals_list",
+    description: "List LoopCraft Goals (repos, directories, greenfield ambitions) with progress, timeline pace, budget caps, and stalled/overdue alerts.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        enclave: { type: "string", description: "Optional enclave filter." },
+        status: { type: "string", enum: ["draft", "discovery", "approved", "in_progress", "paused", "completed", "archived"] }
+      }
+    }
+  },
+  {
+    name: "loopcraft_goal_create",
+    description: "Create a new LoopCraft Goal from any MCP host (Claude Code Desktop/CLI, Antigravity, Gemini CLI, Codex CLI) persisted in ~/.loopcraft/user/goals.json.",
+    inputSchema: {
+      type: "object",
+      required: ["title"],
+      properties: {
+        title: { type: "string" },
+        summary: { type: "string" },
+        kind: { type: "string", enum: ["mvp", "improvement", "launch", "custom"] },
+        target_type: { type: "string", enum: ["repo", "directory", "greenfield"] },
+        target_path: { type: "string", description: "Optional path to existing repo or directory." },
+        enclave: { type: "string", description: "Optional linked enclave name." },
+        start_date: { type: "string", description: "ISO date YYYY-MM-DD." },
+        target_date: { type: "string", description: "ISO target date YYYY-MM-DD." },
+        autonomy_mode: { type: "string", enum: ["milestone", "end_to_end"] },
+        profile: { type: "string", enum: ["observer", "governed", "patrol", "autonomous"] },
+        budget_cap_usd: { type: "number", description: "Optional hard USD development budget cap." },
+        stale_after_days: { type: "integer", description: "Days of inactivity before stalled nudge (default 7)." }
+      }
+    }
+  },
+  {
+    name: "loopcraft_goal_discover",
+    description: "Run Goal Discovery Studio (Go/Pivot/No-Go viability verdict + roadmap milestones) and optionally apply milestones or create linked Kanban tickets.",
+    inputSchema: {
+      type: "object",
+      required: ["goal_id"],
+      properties: {
+        goal_id: { type: "string" },
+        answers: { type: "object" },
+        use_ai: { type: "boolean" },
+        apply: { type: "boolean" },
+        create_tickets: { type: "boolean" }
+      }
+    }
+  },
+  {
+    name: "loopcraft_goal_plan",
+    description: "Read a Goal's Approval Gate plan: profile confirmation prompt, $0/month free-tier infra options, capability defaults, and delegated CLI auth status.",
+    inputSchema: {
+      type: "object",
+      required: ["goal_id"],
+      properties: {
+        goal_id: { type: "string" },
+        check_auth: { type: "boolean" }
+      }
+    }
+  },
+  {
+    name: "loopcraft_goal_milestone_add",
+    description: "Add a deliverable milestone to an existing LoopCraft Goal.",
+    inputSchema: {
+      type: "object",
+      required: ["goal_id", "title"],
+      properties: {
+        goal_id: { type: "string" },
+        title: { type: "string" },
+        description: { type: "string" },
+        category: { type: "string", enum: ["product", "frontend", "backend", "qa", "security", "infra", "cicd", "deploy", "docs"] },
+        due_date: { type: "string" },
+        ticket_id: { type: "string" }
       }
     }
   }
@@ -415,6 +502,57 @@ const TOOL_HANDLERS = {
       enclave: enc,
       repoDir: args?.repo_dir || ws.workspace_path || cwd,
       target: args?.target || "auto"
+    });
+  },
+  loopcraft_goals_list: (args) => {
+    const goals = listGoals({
+      enclave: args?.enclave ? String(args.enclave) : "",
+      status: args?.status ? String(args.status) : ""
+    });
+    return { summary: computeGoalsSummary(goals), goals };
+  },
+  loopcraft_goal_create: (args) => {
+    return createGoal({
+      title: args?.title,
+      summary: args?.summary,
+      kind: args?.kind,
+      target_type: args?.target_type,
+      target_path: args?.target_path,
+      enclave: args?.enclave,
+      start_date: args?.start_date,
+      target_date: args?.target_date,
+      autonomy_mode: args?.autonomy_mode,
+      profile: args?.profile,
+      budget_cap_usd: args?.budget_cap_usd,
+      stale_after_days: args?.stale_after_days
+    });
+  },
+  loopcraft_goal_discover: (args) => {
+    const runOut = runGoalDiscovery(args?.goal_id, {
+      answers: args?.answers || {},
+      useAi: args?.use_ai !== false
+    });
+    if (args?.apply || args?.create_tickets) {
+      const applied = applyDiscoveryToGoal(args?.goal_id, {
+        createTickets: Boolean(args?.create_tickets)
+      });
+      return { ...runOut, goal: applied.goal, added_milestones: applied.added_milestones, created_tickets: applied.created_tickets };
+    }
+    return runOut;
+  },
+  loopcraft_goal_plan: (args, { cwd }) => {
+    return buildApprovalPlan(args?.goal_id, {
+      defaultCwd: cwd,
+      checkAuth: Boolean(args?.check_auth)
+    });
+  },
+  loopcraft_goal_milestone_add: (args) => {
+    return addGoalMilestone(args?.goal_id, {
+      title: args?.title,
+      description: args?.description,
+      category: args?.category,
+      due_date: args?.due_date,
+      ticket_id: args?.ticket_id
     });
   }
 };

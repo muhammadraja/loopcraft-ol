@@ -73,7 +73,7 @@ test("LOO-108 Deploy Advisor TC-1..TC-5: stack detection, target negotiation, se
     const cliJson = JSON.parse(cliRes.stdout);
     assert.equal(cliJson.recommended_target, "vercel");
 
-    assert.equal(MCP_TOOLS.length, 14);
+    assert.equal(MCP_TOOLS.length, 19);
     assert.ok(MCP_TOOLS.some(t => t.name === "loopcraft_deploy_plan"));
     const mcpReply = await handleMcpMessage({
       jsonrpc: "2.0",
